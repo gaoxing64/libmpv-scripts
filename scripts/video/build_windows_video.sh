@@ -446,7 +446,7 @@ meson setup build --cross-file "$CROSS_MESON_FILE" --prefix="$DIST" --libdir=lib
   -Dgpl="$GPL_FLAG" -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
   -Diconv=disabled -Dzlib=enabled -Dlua=enabled \
   -Dgl=enabled -Dgl-win32=enabled -Dgl-dxinterop=enabled -Dgl-dxinterop-d3d9=enabled \
-  -Dd3d11=enabled -Dd3d-hwaccel=enabled -Dd3d9-hwaccel=enabled \
+  -Dd3d11=enabled -Dspirv-cross=enabled -Dd3d-hwaccel=enabled -Dd3d9-hwaccel=enabled \
   -Dwasapi=enabled -Dwin32-threads=enabled \
   -Dc_args="-O2 -I$DIST/include $WIN_FLAGS -ffunction-sections -fdata-sections $NO_PARTIAL_INLINING" \
   -Dcpp_args="-O2 -I$DIST/include $WIN_FLAGS -ffunction-sections -fdata-sections $NO_PARTIAL_INLINING" \

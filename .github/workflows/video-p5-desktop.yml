@@ -44,12 +44,15 @@ jobs:
             mpv-build-windows bash -c '
               bash .github/ci/apt_install.sh --no-install-recommends zip p7zip-full
               bash scripts/build_libmpv_windows.sh --arch=${{ matrix.arch }}
+              chmod -R a+rwX builds/release-video-windows
             '
       - name: Compile Windows T11 harness (x86_64)
         if: ${{ matrix.arch == 'x86_64' }}
         run: |
-          docker run --rm -v "$PWD:/scripts" -w /scripts mpv-build-windows \
+          docker run --rm -v "$PWD:/scripts" -w /scripts mpv-build-windows bash -c '
             x86_64-w64-mingw32-gcc -O2 tools/t11_harness_win.c -o builds/release-video-windows/t11_harness.exe
+            chmod a+rw builds/release-video-windows/t11_harness.exe
+          '
       - name: Checksums
         run: |
           cd builds/release-video-windows
@@ -102,6 +105,7 @@ jobs:
                 zip libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev libxpresent-dev \
                 libva-dev libdrm-dev libgl1-mesa-dev libegl1-mesa-dev
               bash scripts/build_libmpv_linux.sh --arch=${{ matrix.arch }}
+              chmod -R a+rwX builds/release-video-linux
             '
       - name: Checksums
         run: |
