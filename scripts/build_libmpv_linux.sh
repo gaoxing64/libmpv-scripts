@@ -41,6 +41,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+case "${LIBMPV_PROFILE:-audio}" in
+  audio) ;;
+  video) exec "$SCRIPT_DIR/video/build_linux_video.sh" "$@" ;;
+  *) echo "ERROR: LIBMPV_PROFILE must be audio or video (got '${LIBMPV_PROFILE}')" >&2; exit 1 ;;
+esac
+
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
 source "$SCRIPT_DIR/shared/_audio_only.sh"

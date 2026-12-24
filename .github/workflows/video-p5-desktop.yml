@@ -1,0 +1,118 @@
+name: Video P5 Desktop (Windows & Linux)
+
+on:
+  push:
+    branches: [feat/video-p5-desktop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-p5-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-video:
+    name: Windows Video (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: docker/
+          target: windows
+          tags: mpv-build-windows
+          load: true
+          cache-from: type=gha,scope=windows
+          cache-to: type=gha,scope=windows,mode=max
+      - name: Build Windows Video (${{ matrix.arch }})
+        run: |
+          docker run --rm \
+            -e LIBMPV_PROFILE=video \
+            -e VIDEO_ENABLE_X264=1 \
+            -e VIDEO_VARIANT=video \
+            -e MAK_APT_GET=apt-get \
+            -e MAK_DPKG=dpkg \
+            -v "$PWD:/scripts" -w /scripts \
+            mpv-build-windows bash -c '
+              bash .github/ci/apt_install.sh --no-install-recommends zip p7zip-full
+              bash scripts/build_libmpv_windows.sh --arch=${{ matrix.arch }}
+            '
+      - name: Compile Windows T11 harness (x86_64)
+        if: ${{ matrix.arch == 'x86_64' }}
+        run: |
+          docker run --rm -v "$PWD:/scripts" -w /scripts mpv-build-windows \
+            x86_64-w64-mingw32-gcc -O2 tools/t11_harness_win.c -o builds/release-video-windows/t11_harness.exe
+      - name: Checksums
+        run: |
+          cd builds/release-video-windows
+          sha256sum mpv-dev-* libmpv_video_windows-* > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-windows-${{ matrix.arch }}
+          path: |
+            builds/release-video-windows/mpv-dev-*
+            builds/release-video-windows/libmpv_video_windows-*
+            builds/release-video-windows/build_video_windows-*.json
+            builds/release-video-windows/SHA256SUMS
+            builds/release-video-windows/t11_harness.exe
+
+  linux-video:
+    name: Linux Video (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: docker/
+          target: linux
+          tags: mpv-build-linux
+          load: true
+          cache-from: type=gha,scope=linux-${{ matrix.arch }}
+          cache-to: type=gha,scope=linux-${{ matrix.arch }},mode=max
+      - name: Build Linux Video (${{ matrix.arch }})
+        run: |
+          docker run --rm \
+            -e LIBMPV_PROFILE=video \
+            -e VIDEO_ENABLE_X264=1 \
+            -e VIDEO_VARIANT=video \
+            -e MAK_APT_GET=apt-get \
+            -e MAK_DPKG=dpkg \
+            -v "$PWD:/scripts" -w /scripts \
+            mpv-build-linux bash -c '
+              bash .github/ci/apt_install.sh --no-install-recommends \
+                zip libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev \
+                libva-dev libdrm-dev libgl1-mesa-dev libegl1-mesa-dev
+              bash scripts/build_libmpv_linux.sh --arch=${{ matrix.arch }}
+            '
+      - name: Checksums
+        run: |
+          cd builds/release-video-linux
+          sha256sum libmpv_*.zip libmpv_video_linux-*.so > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-linux-${{ matrix.arch }}
+          path: |
+            builds/release-video-linux/libmpv_*.zip
+            builds/release-video-linux/libmpv_video_linux-*.so
+            builds/release-video-linux/build_video_linux-*.json
+            builds/release-video-linux/SHA256SUMS
