@@ -319,10 +319,10 @@ printf '%s+golive-%s-linux-%s\n' "$MPV_VERSION" "$LIBMPV_RELEASE" "$VIDEO_VARIAN
 python3 "$LIBMPV_SCRIPTS_ROOT/patches/mpv/shared/patch_optional_deps.py" "$MDIR/meson.build"
 python3 "$LIBMPV_SCRIPTS_ROOT/patches/mpv/shared/patch_strip_env.py" "$MDIR"
 
-GPL_FLAG="false"; X11_OPTS=(-Dx11=disabled -Degl-x11=disabled -Dvaapi-x11=disabled)
+GPL_FLAG="false"; VIDEO_OUT_OPTS=(-Dgl=disabled -Degl=disabled -Dx11=disabled -Degl-x11=disabled -Dvaapi=disabled -Dvaapi-x11=disabled)
 if [[ "$VIDEO_ENABLE_X264" == "1" ]]; then
   GPL_FLAG="true"
-  X11_OPTS=(-Dx11=enabled -Degl-x11=enabled -Dvaapi-x11=enabled)
+  VIDEO_OUT_OPTS=(-Dgl=enabled -Degl=enabled -Dx11=enabled -Degl-x11=enabled -Dvaapi=enabled -Dvaapi-x11=enabled)
 fi
 LD_ARGS="-Wl,--gc-sections,--exclude-libs=ALL,--no-undefined,-Bsymbolic,-soname,libmpv.so.2,--version-script=$LIBMPV_SCRIPTS_ROOT/patches/video/mpv_linux_video.ver"
 EXTRA_LIBS="-lssl -lcrypto -lxml2 -lbz2 -llzma"
@@ -332,15 +332,16 @@ meson setup "$BDIR" "$MDIR" --cross-file "$CROSS_MESON_FILE" --prefix="$PREFIX" 
   -Db_lto=false -Doptimization=s -Dauto_features=disabled \
   -Dgpl="$GPL_FLAG" -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
   -Diconv=disabled -Dzlib=enabled -Dlua=enabled \
-  -Dgl=enabled -Degl=enabled "${X11_OPTS[@]}" \
-  -Dvaapi=enabled \
+  "${VIDEO_OUT_OPTS[@]}" \
   -Dalsa=enabled -Dpulse=enabled \
   -Dc_args="-O2 -fPIC -I$PREFIX/include" \
   -Dc_link_args="$LD_ARGS $EXTRA_LIBS" \
   -Dcpp_link_args="$LD_ARGS $EXTRA_LIBS"
-assert_define "$BDIR/config.h" "HAVE_GL" "1"
-assert_define "$BDIR/config.h" "HAVE_EGL" "1"
-[[ "$VIDEO_ENABLE_X264" == "1" ]] && assert_define "$BDIR/config.h" "HAVE_X11" "1"
+if [[ "$VIDEO_ENABLE_X264" == "1" ]]; then
+  assert_define "$BDIR/config.h" "HAVE_GL" "1"
+  assert_define "$BDIR/config.h" "HAVE_EGL" "1"
+  assert_define "$BDIR/config.h" "HAVE_X11" "1"
+fi
 assert_define "$BDIR/config.h" "HAVE_LUA" "1"
 assert_define "$BDIR/config.h" "HAVE_LIBASS" "1"
 assert_define "$BDIR/config.h" "HAVE_LIBPLACEBO" "1"
