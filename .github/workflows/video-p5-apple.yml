@@ -1,0 +1,133 @@
+name: Video P5 Apple (macOS & iOS)
+
+on:
+  push:
+    branches: [feat/video-p5-apple]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-p5-apple-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos-video:
+    name: macOS Video (${{ matrix.variant }})
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: video
+            enable_x264: "1"
+            archs: "arm64 x86_64"
+          - variant: video-nox264
+            enable_x264: "0"
+            archs: "arm64"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: brew install meson ninja nasm cmake pkg-config autoconf automake libtool ffmpeg
+      - name: Build macOS Video (${{ matrix.variant }})
+        env:
+          VIDEO_ENABLE_X264: ${{ matrix.enable_x264 }}
+          VIDEO_VARIANT: ${{ matrix.variant }}
+          ARCHS: ${{ matrix.archs }}
+          SOURCE_COMMIT: ${{ github.sha }}
+          ENABLE_LTO_DEPS: "0"
+        run: bash scripts/video/build_macos_video.sh
+      - name: Runtime T11/T12 & negative-control test (macOS arm64)
+        run: |
+          set -euo pipefail
+          cc -O2 tools/t11_harness.c -o /tmp/t11_harness -ldl
+          DYLIB="$(readlink -f builds/work/macOS-${{ matrix.variant }}/xcframework-stage/libmpv.xcframework/macos-*/libmpv.framework/libmpv)"
+          lipo -info "$DYLIB"
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc=size=640x360:rate=30:duration=4 \
+            -f lavfi -i sine=frequency=440:sample_rate=48000:duration=4 \
+            -c:v libx265 -pix_fmt yuv420p -tag:v hvc1 -c:a libopus -b:a 64k /tmp/in_hevc_opus.mkv
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc=size=640x360:rate=30:duration=4 \
+            -f lavfi -i sine=frequency=440:sample_rate=48000:duration=4 \
+            -c:v libx264 -pix_fmt yuv420p -preset ultrafast -c:a aac -b:a 96k -f flv /tmp/in_h264_aac.flv
+          if [[ "${{ matrix.enable_x264 }}" == "1" ]]; then
+            /tmp/t11_harness "$DYLIB" transcode /tmp/in_hevc_opus.mkv /tmp/out_t11.mp4 libx264 aac | tee /tmp/t11_macos.log
+            grep -q "LOADED_LIB=" /tmp/t11_macos.log
+            ffmpeg -v error -i /tmp/out_t11.mp4 -f null -
+            /tmp/t11_harness "$DYLIB" record /tmp/in_h264_aac.flv /tmp/out_t12.mkv | tee /tmp/t12_macos.log
+            ffmpeg -v error -i /tmp/out_t12.mkv -f null -
+          else
+            set +e
+            /tmp/t11_harness "$DYLIB" transcode /tmp/in_hevc_opus.mkv /tmp/out_nox264.mp4 libx264 aac > /tmp/t11_nox264.log 2>&1
+            RC=$?
+            set -e
+            cat /tmp/t11_nox264.log
+            test "$RC" -ne 0
+            grep -qi "libx264" /tmp/t11_nox264.log
+          fi
+      - name: Audit & checksums
+        run: |
+          set -euo pipefail
+          cd builds/release-${{ matrix.variant }}-macos
+          python3 - <<'PY'
+          import glob, json, zipfile
+          rec = json.load(open(sorted(glob.glob("build_*.json"))[0]))
+          assert rec["source_commit"] == "${{ github.sha }}"
+          with zipfile.ZipFile(rec["artifacts"]["licenses"]["name"]) as z:
+              has_x264 = any(n.startswith("x264/") for n in z.namelist())
+          if "${{ matrix.enable_x264 }}" == "1":
+              assert rec["license"] == "GPL-3.0-or-later" and has_x264
+          else:
+              assert rec["license"] == "LGPL-3.0-or-later" and not has_x264
+          PY
+          shasum -a 256 libmpv_${{ matrix.variant }}_macos.xcframework.zip licenses-${{ matrix.variant }}-macos.zip > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.variant }}-macos
+          path: |
+            builds/release-${{ matrix.variant }}-macos/libmpv_${{ matrix.variant }}_macos.xcframework.zip
+            builds/release-${{ matrix.variant }}-macos/licenses-${{ matrix.variant }}-macos.zip
+            builds/release-${{ matrix.variant }}-macos/build_${{ matrix.variant }}_macos.json
+            builds/release-${{ matrix.variant }}-macos/SHA256SUMS
+
+  ios-video:
+    name: iOS Video (device arm64 + sim arm64)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: brew install meson ninja nasm cmake pkg-config autoconf automake libtool
+      - name: Build iOS Video (xcframework)
+        env:
+          VIDEO_ENABLE_X264: "1"
+          VIDEO_VARIANT: video
+          SIM_ARCHS: "arm64"
+          SOURCE_COMMIT: ${{ github.sha }}
+          ENABLE_LTO_DEPS: "0"
+        run: bash scripts/video/build_ios_video.sh
+      - name: Audit & checksums
+        run: |
+          set -euo pipefail
+          cd builds/release-video-ios
+          python3 - <<'PY'
+          import json, zipfile
+          rec = json.load(open("build_video_ios.json"))
+          assert rec["source_commit"] == "${{ github.sha }}"
+          with zipfile.ZipFile(rec["artifacts"]["licenses"]["name"]) as z:
+              assert any(n.startswith("x264/") for n in z.namelist())
+          PY
+          shasum -a 256 libmpv_video_ios.xcframework.zip licenses-video-ios.zip > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-ios
+          path: |
+            builds/release-video-ios/libmpv_video_ios.xcframework.zip
+            builds/release-video-ios/licenses-video-ios.zip
+            builds/release-video-ios/build_video_ios.json
+            builds/release-video-ios/SHA256SUMS

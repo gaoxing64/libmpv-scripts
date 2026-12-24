@@ -1,0 +1,3 @@
+# Mach-O exported-symbols list for Golive Video libmpv.dylib (macOS & iOS).
+# Strictly exposes only the public mpv_* C API (no mak_pcm_* audio-kit symbols).
+_mpv_*
