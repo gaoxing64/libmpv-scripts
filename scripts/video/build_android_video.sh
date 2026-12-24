@@ -845,7 +845,7 @@ write_video_record() {
   local so="$RELEASE_DIR/libmpv_${VIDEO_VARIANT}_android-${abi}.so"
   local helper="$RELEASE_DIR/libmediakitandroidhelper_${VIDEO_VARIANT}_android-${abi}.so"
   local commit; commit="$(git -C "$LIBMPV_SCRIPTS_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
-  local build_id; build_id="$("$(ndk_toolchain)/bin/llvm-readelf" -n "$so" 2>/dev/null | awk '/Build ID:/{print $3; exit}')"
+  local build_id; build_id="$("$(ndk_toolchain)/bin/llvm-readelf" -n "$so" 2>/dev/null | awk '!found && /Build ID:/{print $3; found=1}')"
   python3 - "$RELEASE_DIR/build_${VIDEO_VARIANT}_android-${abi}.json" "$VIDEO_VARIANT" "$LIBMPV_RELEASE" \
     "$MPV_VERSION" "$FFMPEG_VERSION" "$LUA_VERSION" "$VIDEO_ENABLE_X264" "$VIDEO_ENABLE_VULKAN" \
     "$VIDEO_LICENSE" "$ANDROID_API" "$(ndk_revision "$ANDROID_NDK_ROOT")" "$commit" "$build_id" \

@@ -105,12 +105,13 @@ verify_jar() {
   done
 
   # 7. JNI_OnLoad -> av_jni_set_java_vm stub check
+  # Avoid early `exit` in awk downstream of LLVM tools (NDK r30 exits 74 / EX_IOERR on EPIPE).
   local jni_addr target n_insns
-  jni_addr=$("$NM" -D --defined-only "$mpv" | awk '$3=="JNI_OnLoad"{print "0x"$1; exit}')
+  jni_addr=$("$NM" -D --defined-only "$mpv" | awk '!found && $3=="JNI_OnLoad"{print "0x"$1; found=1}')
   if [[ -n "$jni_addr" ]]; then
-    target=$("$OBJDUMP" -d --start-address=$((jni_addr)) --stop-address=$((jni_addr + 64)) "$mpv" | awk '/\tbl\t|\tbl /{for(i=1;i<=NF;i++) if($i=="bl"){v=$(i+1); sub(/^0x/,"",v); sub(/<.*/,"",v); print "0x"v; exit}}')
+    target=$("$OBJDUMP" -d --start-address=$((jni_addr)) --stop-address=$((jni_addr + 64)) "$mpv" | awk '!found && (/\tbl\t/ || /\tbl /){for(i=1;i<=NF;i++) if($i=="bl"){v=$(i+1); sub(/^0x/,"",v); sub(/<.*/,"",v); print "0x"v; found=1; break}}')
     if [[ -n "$target" ]]; then
-      n_insns=$("$OBJDUMP" -d --start-address=$((target)) --stop-address=$((target + 256)) "$mpv" | awk '/^[[:space:]]*[0-9a-f]+:/{n++; if($0 ~ /[[:space:]]ret([[:space:]]|$)/){print n; exit}}')
+      n_insns=$("$OBJDUMP" -d --start-address=$((target)) --stop-address=$((target + 256)) "$mpv" | awk '!found && /^[[:space:]]*[0-9a-f]+:/{n++; if($0 ~ /[[:space:]]ret([[:space:]]|$)/){print n; found=1}}')
       if [[ -n "$n_insns" ]] && (( n_insns >= 5 )); then
         pass "JNI_OnLoad -> av_jni_set_java_vm is real ($n_insns insns)"
       else
