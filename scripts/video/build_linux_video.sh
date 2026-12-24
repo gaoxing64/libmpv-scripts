@@ -329,7 +329,7 @@ meson setup "$BDIR" "$MDIR" --cross-file "$CROSS_MESON_FILE" --prefix="$PREFIX" 
   -Dgpl="$GPL_FLAG" -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
   -Diconv=disabled -Dzlib=enabled -Dlua=enabled \
   -Dgl=enabled -Degl=enabled -Degl-x11=enabled -Dx11=enabled \
-  -Dvaapi=enabled -Dvaapi-x11=enabled -Dvaapi-drm=enabled \
+  -Dvaapi=enabled -Dvaapi-x11=enabled \
   -Dalsa=enabled -Dpulse=enabled \
   -Dc_args="-O2 -fPIC -I$PREFIX/include" \
   -Dc_link_args="$LD_ARGS $EXTRA_LIBS" \

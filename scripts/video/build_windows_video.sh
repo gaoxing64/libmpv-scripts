@@ -308,7 +308,7 @@ if [[ ! -f "$DIST/lib/pkgconfig/spirv-cross-c-shared.pc" ]]; then
     -DSPIRV_CROSS_SHARED=OFF \
     -DSPIRV_CROSS_ENABLE_C_API=ON \
     -DSPIRV_CROSS_ENABLE_HLSL=ON \
-    -DSPIRV_CROSS_ENABLE_GLSL=OFF \
+    -DSPIRV_CROSS_ENABLE_GLSL=ON \
     -DSPIRV_CROSS_ENABLE_MSL=OFF \
     -DSPIRV_CROSS_ENABLE_CPP=OFF \
     -DSPIRV_CROSS_ENABLE_REFLECT=OFF \
@@ -327,7 +327,7 @@ includedir=\${prefix}/include/spirv_cross
 Name: spirv-cross-c-shared
 Description: SPIRV-Cross C API (static)
 Version: 0.65.0
-Libs: -L\${libdir} -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-core -lstdc++
+Libs: -L\${libdir} -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-glsl -lspirv-cross-core -lstdc++
 Cflags: -I\${includedir} -DSPIRV_CROSS_C_API_STATIC
 EOF
   ok "spirv-cross (static) ✓"
@@ -431,7 +431,7 @@ DEF_FILE="$LIBMPV_SCRIPTS_ROOT/patches/video/mpv_windows_video.def"
 EXPORT_HYGIENE="-Wl,--exclude-all-symbols $EXTRA_EXCLUDE_LIBS -Wl,--gc-sections $DEF_FILE"
 _x264_lib=""
 [[ "$VIDEO_ENABLE_X264" == "1" ]] && _x264_lib="-lx264 "
-WIN_USR_LIBS="-Wl,--start-group -lass -lfontconfig -lharfbuzz -lfribidi -lfreetype -lpng16 -lexpat -liconv -llua -ldav1d ${_x264_lib}-lplacebo -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-core -lxml2 -lz -lbz2 -llzma -lssl -lcrypto -Wl,--end-group"
+WIN_USR_LIBS="-Wl,--start-group -lass -lfontconfig -lharfbuzz -lfribidi -lfreetype -lpng16 -lexpat -liconv -llua -ldav1d ${_x264_lib}-lplacebo -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-glsl -lspirv-cross-core -lxml2 -lz -lbz2 -llzma -lssl -lcrypto -Wl,--end-group"
 WIN_SYS_LIBS="-lwinpthread -lws2_32 -lcrypt32 -lavrt -ldwmapi -luxtheme -lgdi32 -limm32 -lntdll -lole32 -luser32 -lwinmm -lshlwapi -lshell32 -lsetupapi -lcfgmgr32 -lversion -lshcore -lpathcch -luuid -ld3d11 -ldxgi -lopengl32"
 C_LINK_ARGS="-static -L$DIST/lib -L${WIN_SYSROOT_LIB} $STATIC_RUNTIME_LDFLAGS $EXPORT_HYGIENE $WIN_USR_LIBS -lstdc++ $WIN_SYS_LIBS"
 CPP_LINK_ARGS="-static -L$DIST/lib -L${WIN_SYSROOT_LIB} $STATIC_RUNTIME_LDFLAGS_CXX $EXPORT_HYGIENE $WIN_USR_LIBS $WIN_SYS_LIBS"
