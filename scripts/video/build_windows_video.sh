@@ -333,6 +333,49 @@ EOF
   ok "spirv-cross (static) ✓"
 fi
 
+# ── shaderc (static combined, required by mpv D3D11 backend) ────────────────
+if [[ ! -f "$DIST/lib/pkgconfig/shaderc.pc" ]]; then
+  SH_DIR="$SRC/shaderc"
+  rm -rf "$SH_DIR"
+  git clone --depth=1 --branch v2025.1 https://github.com/google/shaderc.git "$SH_DIR"
+  (cd "$SH_DIR" && python3 utils/git-sync-deps)
+  SH_BUILD="$BUILD_DIR/build-shaderc"; rm -rf "$SH_BUILD"; mkdir -p "$SH_BUILD"
+  cmake -S "$SH_DIR" -B "$SH_BUILD" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$CROSS_CMAKE_FILE" \
+    -DCMAKE_INSTALL_PREFIX="$DIST" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSHADERC_SKIP_TESTS=ON \
+    -DSHADERC_SKIP_EXAMPLES=ON \
+    -DSHADERC_SKIP_COPYRIGHT_CHECK=ON \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DSKIP_GLSLANG_INSTALL=ON \
+    -DSPIRV_SKIP_EXECUTABLES=ON \
+    -DSPIRV_SKIP_TESTS=ON \
+    -DENABLE_GLSLANG_BINARIES=OFF \
+    -DENABLE_OPT=OFF \
+    -DALLOW_EXTERNAL_SPIRV_TOOLS=OFF \
+    -DCMAKE_C_FLAGS="$CFLAGS_COMMON" \
+    -DCMAKE_CXX_FLAGS="$CXXFLAGS_COMMON"
+  ninja -C "$SH_BUILD" -j"$JOBS" shaderc_combined_genfile shaderc_combined 2>/dev/null || ninja -C "$SH_BUILD" -j"$JOBS" shaderc_combined
+  COMBINED="$(find "$SH_BUILD" -name 'libshaderc_combined.a' | head -1)"
+  [[ -s "$COMBINED" ]] || die "libshaderc_combined.a not found under $SH_BUILD"
+  cp -f "$COMBINED" "$DIST/lib/libshaderc_combined.a"
+  cp -rf "$SH_DIR/libshaderc/include/"* "$DIST/include/"
+  cat > "$DIST/lib/pkgconfig/shaderc.pc" <<EOF
+prefix=$DIST
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+
+Name: shaderc
+Description: Google shaderc combined static library
+Version: 2025.1
+Libs: -L\${libdir} -lshaderc_combined -lstdc++
+Cflags: -I\${includedir}
+EOF
+  cp -f "$DIST/lib/pkgconfig/shaderc.pc" "$DIST/lib/pkgconfig/shaderc_combined.pc"
+  ok "shaderc (static combined) ✓"
+fi
+
 # ── libplacebo (OpenGL + D3D11) ──────────────────────────────────────────────
 if [[ ! -f "$DIST/lib/libplacebo.a" ]]; then
   LP_DIR="$SRC/libplacebo-git"
@@ -431,7 +474,7 @@ DEF_FILE="$LIBMPV_SCRIPTS_ROOT/patches/video/mpv_windows_video.def"
 EXPORT_HYGIENE="-Wl,--exclude-all-symbols $EXTRA_EXCLUDE_LIBS -Wl,--gc-sections $DEF_FILE"
 _x264_lib=""
 [[ "$VIDEO_ENABLE_X264" == "1" ]] && _x264_lib="-lx264 "
-WIN_USR_LIBS="-Wl,--start-group -lass -lfontconfig -lharfbuzz -lfribidi -lfreetype -lpng16 -lexpat -liconv -llua -ldav1d ${_x264_lib}-lplacebo -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-glsl -lspirv-cross-core -lxml2 -lz -lbz2 -llzma -lssl -lcrypto -Wl,--end-group"
+WIN_USR_LIBS="-Wl,--start-group -lass -lfontconfig -lharfbuzz -lfribidi -lfreetype -lpng16 -lexpat -liconv -llua -ldav1d ${_x264_lib}-lplacebo -lshaderc_combined -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-glsl -lspirv-cross-core -lxml2 -lz -lbz2 -llzma -lssl -lcrypto -Wl,--end-group"
 WIN_SYS_LIBS="-lwinpthread -lws2_32 -lcrypt32 -lavrt -ldwmapi -luxtheme -lgdi32 -limm32 -lntdll -lole32 -luser32 -lwinmm -lshlwapi -lshell32 -lsetupapi -lcfgmgr32 -lversion -lshcore -lpathcch -luuid -ld3d11 -ldxgi -lopengl32"
 C_LINK_ARGS="-static -L$DIST/lib -L${WIN_SYSROOT_LIB} $STATIC_RUNTIME_LDFLAGS $EXPORT_HYGIENE $WIN_USR_LIBS -lstdc++ $WIN_SYS_LIBS"
 CPP_LINK_ARGS="-static -L$DIST/lib -L${WIN_SYSROOT_LIB} $STATIC_RUNTIME_LDFLAGS_CXX $EXPORT_HYGIENE $WIN_USR_LIBS $WIN_SYS_LIBS"
@@ -446,7 +489,7 @@ meson setup build --cross-file "$CROSS_MESON_FILE" --prefix="$DIST" --libdir=lib
   -Dgpl="$GPL_FLAG" -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
   -Diconv=disabled -Dzlib=enabled -Dlua=enabled \
   -Dgl=enabled -Dgl-win32=enabled -Dgl-dxinterop=enabled -Dgl-dxinterop-d3d9=enabled \
-  -Dd3d11=enabled -Dspirv-cross=enabled -Dd3d-hwaccel=enabled -Dd3d9-hwaccel=enabled \
+  -Dd3d11=enabled -Dshaderc=enabled -Dspirv-cross=enabled -Dd3d-hwaccel=enabled -Dd3d9-hwaccel=enabled \
   -Dwasapi=enabled -Dwin32-threads=enabled \
   -Dc_args="-O2 -I$DIST/include $WIN_FLAGS -ffunction-sections -fdata-sections $NO_PARTIAL_INLINING" \
   -Dcpp_args="-O2 -I$DIST/include $WIN_FLAGS -ffunction-sections -fdata-sections $NO_PARTIAL_INLINING" \

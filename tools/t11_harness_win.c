@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
         return 6;
     }
 
-    int eof_reason = -1, eof_error = 0, loaded = 0, encode_error = 0;
+    int eof_reason = -1, eof_error = 0, file_loaded = 0, encode_error = 0;
     for (;;) {
         mpv_event *ev = mpv_wait_event(ctx, 1.0);
         if (!ev) continue;
@@ -180,7 +180,7 @@ int main(int argc, char **argv) {
                 if (m->prefix && strcmp(m->prefix, "encode") == 0 && (strcmp(m->level, "error") == 0 || strcmp(m->level, "fatal") == 0)) encode_error = 1;
             }
         } else if (ev->event_id == MPV_EVENT_FILE_LOADED) {
-            loaded = 1;
+            file_loaded = 1;
             if (mpv_get_property_string && mpv_free) {
                 char *vc = mpv_get_property_string(ctx, "video-codec");
                 char *ac = mpv_get_property_string(ctx, "audio-codec");
@@ -214,8 +214,8 @@ int main(int argc, char **argv) {
         }
     }
     printf("RESULT elapsed=%.3fs output_size=%lld eof_reason=%d eof_error=%d loaded=%d encode_error=%d\n",
-           elapsed, out_size, eof_reason, eof_error, loaded, encode_error);
-    if (!loaded || eof_error < 0 || encode_error) return 7;
+           elapsed, out_size, eof_reason, eof_error, file_loaded, encode_error);
+    if (!file_loaded || eof_error < 0 || encode_error) return 7;
     if ((is_transcode || is_record) && out_size <= 0) return 8;
     return 0;
 }

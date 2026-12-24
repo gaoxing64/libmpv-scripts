@@ -42,6 +42,7 @@ jobs:
             -e MAK_DPKG=dpkg \
             -v "$PWD:/scripts" -w /scripts \
             mpv-build-windows bash -c '
+              set -euo pipefail
               bash .github/ci/apt_install.sh --no-install-recommends zip p7zip-full
               bash scripts/build_libmpv_windows.sh --arch=${{ matrix.arch }}
               chmod -R a+rwX builds/release-video-windows
@@ -50,6 +51,7 @@ jobs:
         if: ${{ matrix.arch == 'x86_64' }}
         run: |
           docker run --rm -v "$PWD:/scripts" -w /scripts mpv-build-windows bash -c '
+            set -euo pipefail
             x86_64-w64-mingw32-gcc -O2 tools/t11_harness_win.c -o builds/release-video-windows/t11_harness.exe
             chmod a+rw builds/release-video-windows/t11_harness.exe
           '
@@ -101,6 +103,7 @@ jobs:
             -e MAK_DPKG=dpkg \
             -v "$PWD:/scripts" -w /scripts \
             mpv-build-linux bash -c '
+              set -euo pipefail
               bash .github/ci/apt_install.sh --no-install-recommends \
                 zip libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev libxpresent-dev \
                 libva-dev libdrm-dev libgl1-mesa-dev libegl1-mesa-dev
