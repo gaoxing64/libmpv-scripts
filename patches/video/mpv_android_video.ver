@@ -1,0 +1,7 @@
+{
+  global:
+    mpv_*;
+    JNI_OnLoad;
+  local:
+    *;
+};

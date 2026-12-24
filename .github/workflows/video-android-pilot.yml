@@ -1,0 +1,213 @@
+name: Video Android Pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      abis:
+        description: "Space-separated Android ABIs to build (e.g. 'arm64-v8a' or 'arm64-v8a armeabi-v7a x86_64 x86')"
+        required: false
+        default: "arm64-v8a"
+        type: string
+      run_negative_control:
+        description: "Also build video-nox264 negative control for arm64-v8a (T11 step 5)"
+        required: false
+        default: true
+        type: boolean
+      run_audio_isolation_check:
+        description: "Also build Audio arm64-v8a to verify dual-mode isolation (T01)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-android-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  manifest-unit-tests:
+    name: T09 Manifest & Updater Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run T09 unit tests
+        run: python3 tests/test_manifest_and_updater.py
+
+  build-audio-check:
+    name: T01 Audio Isolation Check (arm64-v8a)
+    if: ${{ inputs.run_audio_isolation_check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies and Meson >= 1.11
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build nasm gperf perl autoconf automake libtool \
+            gettext autopoint patchelf pkg-config python3 python3-venv \
+            unzip zip curl git patch xz-utils bzip2 file binutils
+          python3 -m venv "$RUNNER_TEMP/meson-venv"
+          "$RUNNER_TEMP/meson-venv/bin/pip" install --quiet "meson>=1.11.0"
+          echo "$RUNNER_TEMP/meson-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/meson-venv/bin/meson" --version
+      - name: Cache NDK r30
+        uses: actions/cache@v4
+        with:
+          path: builds/work/Android/ndk
+          key: android-ndk-r30-linux-30.0.16248370
+      - name: Build Audio arm64-v8a
+        env:
+          LIBMPV_PROFILE: audio
+          ABIS: arm64-v8a
+          STRICT_SOURCES: "1"
+        run: ./scripts/build_libmpv_android.sh
+      - name: Record Audio digest
+        run: |
+          sha256sum builds/release/libmpv_android-arm64-v8a.so | tee builds/release/SHA256SUMS
+          ls -lh builds/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio-android-arm64-v8a
+          path: |
+            builds/release/libmpv_android-arm64-v8a.so
+            builds/release/build_android-arm64-v8a.json
+            builds/release/SHA256SUMS
+            builds/release/licenses_android-arm64-v8a/
+
+  build-video:
+    name: Build Video Android (${{ inputs.abis }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: manifest-unit-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies and Meson >= 1.11
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build nasm gperf perl autoconf automake libtool \
+            gettext autopoint patchelf pkg-config python3 python3-venv \
+            unzip zip curl git patch xz-utils bzip2 file binutils
+          python3 -m venv "$RUNNER_TEMP/meson-venv"
+          "$RUNNER_TEMP/meson-venv/bin/pip" install --quiet "meson>=1.11.0"
+          echo "$RUNNER_TEMP/meson-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/meson-venv/bin/meson" --version
+      - name: Cache NDK r30
+        uses: actions/cache@v4
+        with:
+          path: builds/work/Android/ndk
+          key: android-ndk-r30-linux-30.0.16248370
+      - name: Build Video candidate JAR(s)
+        env:
+          LIBMPV_PROFILE: video
+          VIDEO_ENABLE_X264: "1"
+          VIDEO_VARIANT: video
+          ABIS: ${{ inputs.abis }}
+        run: ./scripts/build_libmpv_android.sh
+      - name: Locate NDK r30
+        run: |
+          for c in "$PWD/builds/work/Android/ndk/android-ndk-r30" \
+                   "/usr/local/lib/android/sdk/ndk/30.0.16248370"; do
+            if [[ -d "$c" ]]; then
+              echo "ANDROID_NDK_ROOT=$c" >> "$GITHUB_ENV"
+              echo "Using ANDROID_NDK_ROOT=$c"
+              exit 0
+            fi
+          done
+          echo "ERROR: NDK r30 not found" >&2
+          exit 1
+      - name: Verify T02 positive and negative checks (arm64-v8a)
+        run: |
+          if [[ " ${{ inputs.abis }} " == *" arm64-v8a "* ]]; then
+            ./scripts/verify/video_android.sh \
+              builds/release-video/default-arm64-v8a.jar \
+              builds/release-video/build_video_android-arm64-v8a.json
+            ./scripts/verify/video_android.sh --test-negatives \
+              builds/release-video/default-arm64-v8a.jar \
+              builds/release-video/build_video_android-arm64-v8a.json
+          fi
+      - name: Compile standalone T11 harness (arm64-v8a)
+        run: |
+          if [[ " ${{ inputs.abis }} " == *" arm64-v8a "* ]]; then
+            mkdir -p builds/release-video/tools
+            "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
+              -O2 -fPIE -pie -Wl,-z,max-page-size=16384 \
+              tools/t11_harness.c -ldl -o builds/release-video/tools/t11_harness
+          fi
+      - name: Write SHA256SUMS and license zip
+        run: |
+          cd builds/release-video
+          sha256sum default-*.jar libmpv_*.so libmediakitandroidhelper_*.so > SHA256SUMS
+          zip -qr licenses.zip licenses_*/
+          sha256sum licenses.zip >> SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-android-candidate
+          path: |
+            builds/release-video/default-*.jar
+            builds/release-video/libmpv_*.so
+            builds/release-video/libmediakitandroidhelper_*.so
+            builds/release-video/build_*.json
+            builds/release-video/SHA256SUMS
+            builds/release-video/licenses.zip
+            builds/release-video/tools/
+
+  build-video-nox264:
+    name: Build Video Negative Control (video-nox264, arm64-v8a)
+    if: ${{ inputs.run_negative_control }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: manifest-unit-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies and Meson >= 1.11
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build nasm gperf perl autoconf automake libtool \
+            gettext autopoint patchelf pkg-config python3 python3-venv \
+            unzip zip curl git patch xz-utils bzip2 file binutils
+          python3 -m venv "$RUNNER_TEMP/meson-venv"
+          "$RUNNER_TEMP/meson-venv/bin/pip" install --quiet "meson>=1.11.0"
+          echo "$RUNNER_TEMP/meson-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/meson-venv/bin/meson" --version
+      - name: Cache NDK r30
+        uses: actions/cache@v4
+        with:
+          path: builds/work/Android/ndk
+          key: android-ndk-r30-linux-30.0.16248370
+      - name: Build Video negative control (VIDEO_ENABLE_X264=0)
+        env:
+          LIBMPV_PROFILE: video
+          VIDEO_ENABLE_X264: "0"
+          VIDEO_VARIANT: video-nox264
+          ABIS: arm64-v8a
+        run: ./scripts/build_libmpv_android.sh
+      - name: Locate NDK r30
+        run: |
+          for c in "$PWD/builds/work/Android/ndk/android-ndk-r30" \
+                   "/usr/local/lib/android/sdk/ndk/30.0.16248370"; do
+            if [[ -d "$c" ]]; then
+              echo "ANDROID_NDK_ROOT=$c" >> "$GITHUB_ENV"
+              echo "Using ANDROID_NDK_ROOT=$c"
+              exit 0
+            fi
+          done
+          echo "ERROR: NDK r30 not found" >&2
+          exit 1
+      - name: Verify T02 negative control
+        run: |
+          ./scripts/verify/video_android.sh --expect-nox264 \
+            builds/release-video-nox264/default-arm64-v8a.jar \
+            builds/release-video-nox264/build_video-nox264_android-arm64-v8a.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-android-nox264-control
+          path: |
+            builds/release-video-nox264/default-arm64-v8a.jar
+            builds/release-video-nox264/build_video-nox264_android-arm64-v8a.json
+            builds/release-video-nox264/licenses_video-nox264_android-arm64-v8a/

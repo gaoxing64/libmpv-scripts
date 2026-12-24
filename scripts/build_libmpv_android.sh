@@ -48,6 +48,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+case "${LIBMPV_PROFILE:-audio}" in
+  audio) ;;
+  video) exec "$SCRIPT_DIR/video/build_android_video.sh" "$@" ;;
+  *) echo "ERROR: LIBMPV_PROFILE must be audio or video (got '${LIBMPV_PROFILE}')" >&2; exit 1 ;;
+esac
+
 # Shared across all build_libmpv_<platform>.sh scripts
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"

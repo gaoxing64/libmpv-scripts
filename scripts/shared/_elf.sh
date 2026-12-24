@@ -123,7 +123,7 @@ dep_unwind_cflags() {
 # it. The release asset names are unchanged. Emitted as a comma suffix for an
 # existing `-Wl,...` group, after meson's own -soname: both GNU ld and lld take
 # the last one on the line. The build scripts assert the result with readelf.
-MPV_SONAME="libmpv_audio_kit.so"
+MPV_SONAME="${MPV_SONAME:-libmpv_audio_kit.so}"
 export MPV_SONAME
 mpv_soname_ldflags() { printf ',-soname,%s' "$MPV_SONAME"; }
 
