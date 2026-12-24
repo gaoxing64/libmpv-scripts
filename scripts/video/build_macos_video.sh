@@ -11,6 +11,8 @@ SCRIPT_DIR="$(cd "$VIDEO_SCRIPT_DIR/.." && pwd)"
 
 source "$SCRIPT_DIR/shared/_helpers.sh"
 source "$SCRIPT_DIR/shared/_versions.sh"
+source "$SCRIPT_DIR/shared/_elf.sh"
+source "$SCRIPT_DIR/shared/_record.sh"
 source "$SCRIPT_DIR/shared/_cross.sh"
 source "$SCRIPT_DIR/shared/_apple.sh"
 source "$SCRIPT_DIR/build_openssl.sh"
