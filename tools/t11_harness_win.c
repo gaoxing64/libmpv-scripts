@@ -128,8 +128,6 @@ int main(int argc, char **argv) {
         set_opt_checked(mpv_set_option_string, ctx, "vf", "format=yuv420p");
         set_opt_checked(mpv_set_option_string, ctx, "oac", oac);
         set_opt_checked(mpv_set_option_string, ctx, "oacopts", "b=128k");
-        set_opt_checked(mpv_set_option_string, ctx, "oautofps", "yes");
-        set_opt_checked(mpv_set_option_string, ctx, "oharddup", "yes");
         set_opt_checked(mpv_set_option_string, ctx, "ao", "null");
         set_opt_checked(mpv_set_option_string, ctx, "vo", "null");
         set_opt_checked(mpv_set_option_string, ctx, "hwdec", "no");
