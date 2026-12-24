@@ -511,7 +511,7 @@ cp -f "$DIST/bin/libmpv-2.dll" "$PKG_STAGE/libmpv-2.dll"
 "$DLLTOOL" -D libmpv-2.dll -d "$DEF_FILE" -l "$PKG_STAGE/libmpv.dll.a"
 cp -f "$DIST/include/mpv/"*.h "$PKG_STAGE/include/mpv/"
 
-cp -f "$PKG_STAGE/libmpv-2.dll" "$RELEASE_DIR/libmpv_video_windows-${OUT_ARCH}.dll"
+cp -f "$PKG_STAGE/libmpv-2.dll" "$RELEASE_DIR/libmpv_${VIDEO_VARIANT}_windows-${OUT_ARCH}.dll"
 ARCHIVE_NAME="mpv-dev-${ARCH}-golive-${LIBMPV_RELEASE}.zip"
 pushd "$PKG_STAGE" >/dev/null
 zip -qr "$RELEASE_DIR/$ARCHIVE_NAME" libmpv-2.dll libmpv.dll.a include/mpv
@@ -524,12 +524,51 @@ if [[ "$ARCH" == "x86_64" ]] && command -v 7z >/dev/null 2>&1; then
   ARCHIVE_NAME="$A7Z"
 fi
 
-COMMIT="$(git -C "$LIBMPV_SCRIPTS_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
-python3 - "$RELEASE_DIR/build_video_windows-${OUT_ARCH}.json" "$VIDEO_VARIANT" "$LIBMPV_RELEASE" \
+COMMIT="${SOURCE_COMMIT:-$(git -c safe.directory='*' -C "$LIBMPV_SCRIPTS_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
+LIC_ARGS=(
+  --root "$LIBMPV_SCRIPTS_ROOT"
+  --src "$SRC"
+  --out-dir "$BUILD_DIR/licenses-stage"
+  --zip "$RELEASE_DIR/licenses-${VIDEO_VARIANT}-windows-${OUT_ARCH}.zip"
+  --target "windows-${OUT_ARCH}"
+  --variant "$VIDEO_VARIANT"
+  --commit "$COMMIT"
+  --license "$VIDEO_LICENSE"
+  --lua-version "$LUA_VERSION"
+  --component "mpv|${MPV_VERSION}|$([[ "$VIDEO_ENABLE_X264" == "1" ]] && echo GPL-2.0-or-later || echo LGPL-2.1-or-later)|mpv-${MPV_VERSION}|$([[ "$VIDEO_ENABLE_X264" == "1" ]] && echo LICENSE.GPL,Copyright || echo LICENSE.LGPL,Copyright)"
+  --component "ffmpeg|${FFMPEG_VERSION}|${VIDEO_LICENSE}|ffmpeg-${FFMPEG_VERSION}|$([[ "$VIDEO_ENABLE_X264" == "1" ]] && echo COPYING.GPLv3,LICENSE.md || echo COPYING.LGPLv3,COPYING.GPLv3,LICENSE.md)"
+  --component "dav1d|${DAV1D_COMMIT}|BSD-2-Clause|dav1d|COPYING"
+  --component "lua|${LUA_VERSION}|MIT|lua-${LUA_VERSION}"
+  --component "libplacebo|${LIBPLACEBO_VERSION}|LGPL-2.1-or-later|libplacebo-git|LICENSE"
+  --component "spirv-cross|vulkan-sdk-1.4.309.0|Apache-2.0|spirv-cross|LICENSE"
+  --component "shaderc|v2025.1|Apache-2.0|shaderc|LICENSE,third_party/glslang/LICENSE.txt,third_party/spirv-tools/LICENSE"
+  --component "openssl|${OPENSSL_VERSION}|Apache-2.0|openssl-*"
+  --component "libxml2|${LIBXML2_VERSION}|MIT|libxml2-*"
+  --component "zlib|${ZLIB_VERSION}|Zlib|zlib-*"
+  --component "bzip2|${BZIP2_VERSION}|bzip2-1.0.6|bzip2-*"
+  --component "xz|${XZ_VERSION}|0BSD|xz-*"
+  --component "libiconv|${LIBICONV_VERSION}|LGPL-2.1-or-later|libiconv-*"
+  --component "expat|${EXPAT_VERSION}|MIT|expat-*"
+  --component "libpng|${LIBPNG_VERSION}|libpng-2.0|libpng-*"
+  --component "freetype|${FREETYPE_VERSION}|FTL OR GPL-2.0-or-later|freetype-*|LICENSE.TXT,docs/FTL.TXT,docs/GPLv2.TXT"
+  --component "fribidi|${FRIBIDI_VERSION}|LGPL-2.1-or-later|fribidi-*"
+  --component "harfbuzz|${HARFBUZZ_VERSION}|MIT-Modern-Variant|harfbuzz-*"
+  --component "fontconfig|${FONTCONFIG_VERSION}|HPND-sell-variant|fontconfig-*"
+  --component "libass|${LIBASS_VERSION}|ISC|libass-*"
+)
+if [[ "$VIDEO_ENABLE_X264" == "1" ]]; then
+  LIC_ARGS+=(--component "x264|${X264_COMMIT}|GPL-2.0-or-later|x264|COPYING")
+else
+  LIC_ARGS+=(--no-x264-check)
+fi
+python3 "$LIBMPV_SCRIPTS_ROOT/scripts/video/write_video_licenses.py" "${LIC_ARGS[@]}"
+
+python3 - "$RELEASE_DIR/build_${VIDEO_VARIANT}_windows-${OUT_ARCH}.json" "$VIDEO_VARIANT" "$LIBMPV_RELEASE" \
   "$OUT_ARCH" "$COMMIT" "$VIDEO_LICENSE" "$MPV_VERSION" "$FFMPEG_VERSION" "$LUA_VERSION" \
-  "$VIDEO_ENABLE_X264" "$RELEASE_DIR/$ARCHIVE_NAME" "$RELEASE_DIR/libmpv_video_windows-${OUT_ARCH}.dll" <<'PY'
+  "$VIDEO_ENABLE_X264" "$RELEASE_DIR/$ARCHIVE_NAME" "$RELEASE_DIR/libmpv_${VIDEO_VARIANT}_windows-${OUT_ARCH}.dll" \
+  "$RELEASE_DIR/licenses-${VIDEO_VARIANT}-windows-${OUT_ARCH}.zip" <<'PY'
 import hashlib, json, pathlib, sys
-out, variant, rel, arch, commit, lic, mpv, ff, lua, x264, arc, dll = sys.argv[1:]
+out, variant, rel, arch, commit, lic, mpv, ff, lua, x264, arc, dll, lic_zip = sys.argv[1:]
 def info(p):
     fp = pathlib.Path(p)
     return {"name": fp.name, "size": fp.stat().st_size, "sha256": hashlib.sha256(fp.read_bytes()).hexdigest()}
@@ -543,7 +582,7 @@ rec = {
     "license": lic,
     "versions": {"mpv": mpv, "ffmpeg": ff, "lua": lua},
     "flags": {"x264": x264 == "1", "d3d11": True, "d3d11va": True, "dxva2": True, "gl": True, "gpl": x264 == "1"},
-    "artifacts": {"archive": info(arc), "dll": info(dll)},
+    "artifacts": {"archive": info(arc), "dll": info(dll), "licenses": info(lic_zip)},
 }
 pathlib.Path(out).write_text(json.dumps(rec, indent=2) + "\n")
 print(f"Wrote build record: {out}")

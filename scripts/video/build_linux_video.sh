@@ -355,16 +355,53 @@ assert_no_relr "$STAGE/lib/libmpv.so.2"
 assert_glibc_floor "$STAGE/lib/libmpv.so.2" "$LINUX_GLIBC_FLOOR"
 cp -f "$PREFIX/include/mpv/"*.h "$STAGE/hdr/mpv/"
 
-cp -f "$STAGE/lib/libmpv.so.2" "$RELEASE_DIR/libmpv_video_linux-${ARCH}.so"
+cp -f "$STAGE/lib/libmpv.so.2" "$RELEASE_DIR/libmpv_${VIDEO_VARIANT}_linux-${ARCH}.so"
 (cd "$STAGE/lib" && zip -q "$RELEASE_DIR/libmpv_${ARCH}.zip" libmpv.so.2)
 (cd "$STAGE/hdr" && zip -qr "$RELEASE_DIR/libmpv_${ARCH}_header.zip" mpv)
 
-COMMIT="$(git -C "$LIBMPV_SCRIPTS_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
-python3 - "$RELEASE_DIR/build_video_linux-${ARCH}.json" "$VIDEO_VARIANT" "$LIBMPV_RELEASE" \
+COMMIT="${SOURCE_COMMIT:-$(git -c safe.directory='*' -C "$LIBMPV_SCRIPTS_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
+LIC_ARGS=(
+  --root "$LIBMPV_SCRIPTS_ROOT"
+  --src "$SRC"
+  --out-dir "$BUILD_DIR/licenses-stage"
+  --zip "$RELEASE_DIR/licenses-${VIDEO_VARIANT}-linux-${ARCH}.zip"
+  --target "linux-${ARCH}"
+  --variant "$VIDEO_VARIANT"
+  --commit "$COMMIT"
+  --license "$VIDEO_LICENSE"
+  --lua-version "$LUA_VERSION"
+  --component "mpv|${MPV_VERSION}|$([[ "$VIDEO_ENABLE_X264" == "1" ]] && echo GPL-2.0-or-later || echo LGPL-2.1-or-later)|mpv-${MPV_VERSION}|$([[ "$VIDEO_ENABLE_X264" == "1" ]] && echo LICENSE.GPL,Copyright || echo LICENSE.LGPL,Copyright)"
+  --component "ffmpeg|${FFMPEG_VERSION}|${VIDEO_LICENSE}|ffmpeg-${FFMPEG_VERSION}|$([[ "$VIDEO_ENABLE_X264" == "1" ]] && echo COPYING.GPLv3,LICENSE.md || echo COPYING.LGPLv3,COPYING.GPLv3,LICENSE.md)"
+  --component "dav1d|${DAV1D_COMMIT}|BSD-2-Clause|dav1d|COPYING"
+  --component "lua|${LUA_VERSION}|MIT|lua-${LUA_VERSION}"
+  --component "libplacebo|${LIBPLACEBO_VERSION}|LGPL-2.1-or-later|libplacebo-git|LICENSE"
+  --component "openssl|${OPENSSL_VERSION}|Apache-2.0|openssl-*"
+  --component "libxml2|${LIBXML2_VERSION}|MIT|libxml2-*"
+  --component "zlib|${ZLIB_VERSION}|Zlib|zlib-*"
+  --component "bzip2|${BZIP2_VERSION}|bzip2-1.0.6|bzip2-*"
+  --component "xz|${XZ_VERSION}|0BSD|xz-*"
+  --component "expat|${LIBEXPAT_VERSION}|MIT|expat-*"
+  --component "libpng|${LIBPNG_VERSION}|libpng-2.0|libpng-*"
+  --component "freetype|${FREETYPE_VERSION}|FTL OR GPL-2.0-or-later|freetype-*|LICENSE.TXT,docs/FTL.TXT,docs/GPLv2.TXT"
+  --component "fribidi|${FRIBIDI_VERSION}|LGPL-2.1-or-later|fribidi-*"
+  --component "harfbuzz|${HARFBUZZ_VERSION}|MIT-Modern-Variant|harfbuzz-*"
+  --component "fontconfig|${FONTCONFIG_VERSION}|HPND-sell-variant|fontconfig-*"
+  --component "libunibreak|${LIBUNIBREAK_VERSION}|Zlib|libunibreak-*"
+  --component "libass|${LIBASS_VERSION}|ISC|libass-*"
+)
+if [[ "$VIDEO_ENABLE_X264" == "1" ]]; then
+  LIC_ARGS+=(--component "x264|${X264_COMMIT}|GPL-2.0-or-later|x264|COPYING")
+else
+  LIC_ARGS+=(--no-x264-check)
+fi
+python3 "$LIBMPV_SCRIPTS_ROOT/scripts/video/write_video_licenses.py" "${LIC_ARGS[@]}"
+
+python3 - "$RELEASE_DIR/build_${VIDEO_VARIANT}_linux-${ARCH}.json" "$VIDEO_VARIANT" "$LIBMPV_RELEASE" \
   "$ARCH" "$COMMIT" "$VIDEO_LICENSE" "$MPV_VERSION" "$FFMPEG_VERSION" "$LUA_VERSION" \
-  "$VIDEO_ENABLE_X264" "$RELEASE_DIR/libmpv_${ARCH}.zip" "$RELEASE_DIR/libmpv_${ARCH}_header.zip" "$RELEASE_DIR/libmpv_video_linux-${ARCH}.so" <<'PY'
+  "$VIDEO_ENABLE_X264" "$RELEASE_DIR/libmpv_${ARCH}.zip" "$RELEASE_DIR/libmpv_${ARCH}_header.zip" \
+  "$RELEASE_DIR/libmpv_${VIDEO_VARIANT}_linux-${ARCH}.so" "$RELEASE_DIR/licenses-${VIDEO_VARIANT}-linux-${ARCH}.zip" <<'PY'
 import hashlib, json, pathlib, sys
-out, variant, rel, arch, commit, lic, mpv, ff, lua, x264, libz, hdrz, so = sys.argv[1:]
+out, variant, rel, arch, commit, lic, mpv, ff, lua, x264, libz, hdrz, so, lic_zip = sys.argv[1:]
 def info(p):
     fp = pathlib.Path(p)
     return {"name": fp.name, "size": fp.stat().st_size, "sha256": hashlib.sha256(fp.read_bytes()).hexdigest()}
@@ -378,7 +415,7 @@ rec = {
     "license": lic,
     "versions": {"mpv": mpv, "ffmpeg": ff, "lua": lua, "glibc_floor": "2.31"},
     "flags": {"x264": x264 == "1", "gl": True, "egl_x11": True, "x11": True, "vaapi": True, "gpl": x264 == "1"},
-    "artifacts": {"lib_zip": info(libz), "header_zip": info(hdrz), "so": info(so)},
+    "artifacts": {"lib_zip": info(libz), "header_zip": info(hdrz), "so": info(so), "licenses": info(lic_zip)},
 }
 pathlib.Path(out).write_text(json.dumps(rec, indent=2) + "\n")
 print(f"Wrote build record: {out}")

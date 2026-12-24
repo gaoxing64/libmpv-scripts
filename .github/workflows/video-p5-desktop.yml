@@ -14,13 +14,22 @@ concurrency:
 
 jobs:
   windows-video:
-    name: Windows Video (${{ matrix.arch }})
+    name: Windows Video (${{ matrix.arch }}, ${{ matrix.variant }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            variant: video
+            enable_x264: "1"
+          - arch: aarch64
+            variant: video
+            enable_x264: "1"
+          - arch: x86_64
+            variant: video-nox264
+            enable_x264: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -32,12 +41,13 @@ jobs:
           load: true
           cache-from: type=gha,scope=windows
           cache-to: type=gha,scope=windows,mode=max
-      - name: Build Windows Video (${{ matrix.arch }})
+      - name: Build Windows Video (${{ matrix.arch }}, ${{ matrix.variant }})
         run: |
           docker run --rm \
             -e LIBMPV_PROFILE=video \
-            -e VIDEO_ENABLE_X264=1 \
-            -e VIDEO_VARIANT=video \
+            -e VIDEO_ENABLE_X264=${{ matrix.enable_x264 }} \
+            -e VIDEO_VARIANT=${{ matrix.variant }} \
+            -e SOURCE_COMMIT=${{ github.sha }} \
             -e MAK_APT_GET=apt-get \
             -e MAK_DPKG=dpkg \
             -v "$PWD:/scripts" -w /scripts \
@@ -45,33 +55,50 @@ jobs:
               set -euo pipefail
               bash .github/ci/apt_install.sh --no-install-recommends zip p7zip-full
               bash scripts/build_libmpv_windows.sh --arch=${{ matrix.arch }}
-              chmod -R a+rwX builds/release-video-windows
+              chmod -R a+rwX builds/release-${{ matrix.variant }}-windows
             '
       - name: Compile Windows T11 harness (x86_64)
-        if: ${{ matrix.arch == 'x86_64' }}
+        if: ${{ matrix.arch == 'x86_64' && matrix.variant == 'video' }}
         run: |
           docker run --rm -v "$PWD:/scripts" -w /scripts mpv-build-windows bash -c '
             set -euo pipefail
-            x86_64-w64-mingw32-gcc -O2 tools/t11_harness_win.c -o builds/release-video-windows/t11_harness.exe
-            chmod a+rw builds/release-video-windows/t11_harness.exe
+            x86_64-w64-mingw32-gcc -O2 tools/t11_harness_win.c -o builds/release-${{ matrix.variant }}-windows/t11_harness.exe
+            chmod a+rw builds/release-${{ matrix.variant }}-windows/t11_harness.exe
           '
-      - name: Checksums
+      - name: Audit build record & checksums
         run: |
-          cd builds/release-video-windows
-          sha256sum mpv-dev-* libmpv_video_windows-* > SHA256SUMS
+          set -euo pipefail
+          cd builds/release-${{ matrix.variant }}-windows
+          python3 - <<'PY'
+          import glob, json, zipfile
+          rec_path = sorted(glob.glob("build_*.json"))[0]
+          rec = json.load(open(rec_path))
+          assert rec["source_commit"] == "${{ github.sha }}", rec["source_commit"]
+          lic_zip = rec["artifacts"]["licenses"]["name"]
+          with zipfile.ZipFile(lic_zip) as z:
+              names = z.namelist()
+          has_x264 = any(n.startswith("x264/") for n in names)
+          if "${{ matrix.enable_x264 }}" == "1":
+              assert rec["license"] == "GPL-3.0-or-later" and has_x264
+          else:
+              assert rec["license"] == "LGPL-3.0-or-later" and not has_x264
+          print(f"AUDIT OK: {rec_path} license={rec['license']} commit={rec['source_commit']} x264={has_x264}")
+          PY
+          sha256sum mpv-dev-* libmpv_${{ matrix.variant }}_windows-* licenses-* > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: video-windows-${{ matrix.arch }}
+          name: ${{ matrix.variant }}-windows-${{ matrix.arch }}
           path: |
-            builds/release-video-windows/mpv-dev-*
-            builds/release-video-windows/libmpv_video_windows-*
-            builds/release-video-windows/build_video_windows-*.json
-            builds/release-video-windows/SHA256SUMS
-            builds/release-video-windows/t11_harness.exe
+            builds/release-${{ matrix.variant }}-windows/mpv-dev-*
+            builds/release-${{ matrix.variant }}-windows/libmpv_${{ matrix.variant }}_windows-*
+            builds/release-${{ matrix.variant }}-windows/licenses-*
+            builds/release-${{ matrix.variant }}-windows/build_${{ matrix.variant }}_windows-*.json
+            builds/release-${{ matrix.variant }}-windows/SHA256SUMS
+            builds/release-${{ matrix.variant }}-windows/t11_harness.exe
 
   linux-video:
-    name: Linux Video (${{ matrix.arch }})
+    name: Linux Video (${{ matrix.arch }}, ${{ matrix.variant }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -80,8 +107,16 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-24.04
+            variant: video
+            enable_x264: "1"
           - arch: aarch64
             runner: ubuntu-24.04-arm
+            variant: video
+            enable_x264: "1"
+          - arch: x86_64
+            runner: ubuntu-24.04
+            variant: video-nox264
+            enable_x264: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -93,12 +128,13 @@ jobs:
           load: true
           cache-from: type=gha,scope=linux-${{ matrix.arch }}
           cache-to: type=gha,scope=linux-${{ matrix.arch }},mode=max
-      - name: Build Linux Video (${{ matrix.arch }})
+      - name: Build Linux Video (${{ matrix.arch }}, ${{ matrix.variant }})
         run: |
           docker run --rm \
             -e LIBMPV_PROFILE=video \
-            -e VIDEO_ENABLE_X264=1 \
-            -e VIDEO_VARIANT=video \
+            -e VIDEO_ENABLE_X264=${{ matrix.enable_x264 }} \
+            -e VIDEO_VARIANT=${{ matrix.variant }} \
+            -e SOURCE_COMMIT=${{ github.sha }} \
             -e MAK_APT_GET=apt-get \
             -e MAK_DPKG=dpkg \
             -v "$PWD:/scripts" -w /scripts \
@@ -108,18 +144,78 @@ jobs:
                 zip libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev libxpresent-dev \
                 libva-dev libdrm-dev libgl1-mesa-dev libegl1-mesa-dev
               bash scripts/build_libmpv_linux.sh --arch=${{ matrix.arch }}
-              chmod -R a+rwX builds/release-video-linux
+              chmod -R a+rwX builds/release-${{ matrix.variant }}-linux
             '
-      - name: Checksums
+      - name: Runtime T11/T12 & negative-control test (Linux x86_64)
+        if: ${{ matrix.arch == 'x86_64' }}
+        env:
+          MAK_APT_GET: sudo apt-get
+          MAK_DPKG: dpkg
         run: |
-          cd builds/release-video-linux
-          sha256sum libmpv_*.zip libmpv_video_linux-*.so > SHA256SUMS
+          set -euo pipefail
+          bash .github/ci/apt_install.sh --no-install-recommends \
+            ffmpeg gcc libc6-dev libva2 libva-drm2 libva-x11-2 libdrm2 libx11-6 \
+            libasound2t64 libpulse0 libxss1 libxext6 libxpresent1 libxrandr2 libegl1
+          gcc -O2 tools/t11_harness.c -o /tmp/t11_harness -ldl
+          SO="$(readlink -f builds/release-${{ matrix.variant }}-linux/libmpv_${{ matrix.variant }}_linux-x86_64.so)"
+          # Synthetic test media (HEVC+Opus MKV and H.264+AAC FLV)
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc=size=640x360:rate=30:duration=4 \
+            -f lavfi -i sine=frequency=440:sample_rate=48000:duration=4 \
+            -c:v libx265 -pix_fmt yuv420p -tag:v hvc1 -c:a libopus -b:a 64k /tmp/in_hevc_opus.mkv
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc=size=640x360:rate=30:duration=4 \
+            -f lavfi -i sine=frequency=440:sample_rate=48000:duration=4 \
+            -c:v libx264 -pix_fmt yuv420p -preset ultrafast -c:a aac -b:a 96k -f flv /tmp/in_h264_aac.flv
+          if [[ "${{ matrix.enable_x264 }}" == "1" ]]; then
+            echo "=== Linux x86_64 T11 transcode (HEVC+Opus -> H.264+AAC MP4) ==="
+            /tmp/t11_harness "$SO" transcode /tmp/in_hevc_opus.mkv /tmp/out_t11.mp4 libx264 aac | tee /tmp/t11_linux.log
+            grep -q "LOADED_LIB=$SO" /tmp/t11_linux.log
+            ffprobe -v error -show_entries format=format_name,duration,size:stream=codec_name,width,height,sample_rate -of json /tmp/out_t11.mp4
+            ffmpeg -v error -i /tmp/out_t11.mp4 -f null -
+            echo "=== Linux x86_64 T12 record (FLV -> MKV & FLV -> FLV) ==="
+            /tmp/t11_harness "$SO" record /tmp/in_h264_aac.flv /tmp/out_t12.mkv | tee /tmp/t12_mkv.log
+            ffmpeg -v error -i /tmp/out_t12.mkv -f null -
+            /tmp/t11_harness "$SO" record /tmp/in_h264_aac.flv /tmp/out_t12.flv | tee /tmp/t12_flv.log
+            ffmpeg -v error -i /tmp/out_t12.flv -f null -
+          else
+            echo "=== Linux x86_64 video-nox264 negative control ==="
+            set +e
+            /tmp/t11_harness "$SO" transcode /tmp/in_hevc_opus.mkv /tmp/out_nox264.mp4 libx264 aac > /tmp/t11_nox264.log 2>&1
+            RC=$?
+            set -e
+            cat /tmp/t11_nox264.log
+            test "$RC" -ne 0
+            grep -qi "libx264" /tmp/t11_nox264.log
+            echo "NEGATIVE CONTROL PASSED (rc=$RC)"
+          fi
+      - name: Audit build record & checksums
+        run: |
+          set -euo pipefail
+          cd builds/release-${{ matrix.variant }}-linux
+          python3 - <<'PY'
+          import glob, json, zipfile
+          rec_path = sorted(glob.glob("build_*.json"))[0]
+          rec = json.load(open(rec_path))
+          assert rec["source_commit"] == "${{ github.sha }}", rec["source_commit"]
+          lic_zip = rec["artifacts"]["licenses"]["name"]
+          with zipfile.ZipFile(lic_zip) as z:
+              names = z.namelist()
+          has_x264 = any(n.startswith("x264/") for n in names)
+          if "${{ matrix.enable_x264 }}" == "1":
+              assert rec["license"] == "GPL-3.0-or-later" and has_x264
+          else:
+              assert rec["license"] == "LGPL-3.0-or-later" and not has_x264
+          print(f"AUDIT OK: {rec_path} license={rec['license']} commit={rec['source_commit']} x264={has_x264}")
+          PY
+          sha256sum libmpv_*.zip libmpv_${{ matrix.variant }}_linux-*.so licenses-* > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: video-linux-${{ matrix.arch }}
+          name: ${{ matrix.variant }}-linux-${{ matrix.arch }}
           path: |
-            builds/release-video-linux/libmpv_*.zip
-            builds/release-video-linux/libmpv_video_linux-*.so
-            builds/release-video-linux/build_video_linux-*.json
-            builds/release-video-linux/SHA256SUMS
+            builds/release-${{ matrix.variant }}-linux/libmpv_*.zip
+            builds/release-${{ matrix.variant }}-linux/libmpv_${{ matrix.variant }}_linux-*.so
+            builds/release-${{ matrix.variant }}-linux/licenses-*
+            builds/release-${{ matrix.variant }}-linux/build_${{ matrix.variant }}_linux-*.json
+            builds/release-${{ matrix.variant }}-linux/SHA256SUMS

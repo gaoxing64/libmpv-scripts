@@ -124,9 +124,12 @@ int main(int argc, char **argv) {
         set_opt_checked(mpv_set_option_string, ctx, "of", "mp4");
         set_opt_checked(mpv_set_option_string, ctx, "ofopts", "movflags=+faststart");
         set_opt_checked(mpv_set_option_string, ctx, "ovc", ovc);
+        set_opt_checked(mpv_set_option_string, ctx, "ovcopts", "preset=veryfast,crf=23");
         set_opt_checked(mpv_set_option_string, ctx, "vf", "format=yuv420p");
         set_opt_checked(mpv_set_option_string, ctx, "oac", oac);
-        set_opt_checked(mpv_set_option_string, ctx, "oab", "128k");
+        set_opt_checked(mpv_set_option_string, ctx, "oacopts", "b=128k");
+        set_opt_checked(mpv_set_option_string, ctx, "oautofps", "yes");
+        set_opt_checked(mpv_set_option_string, ctx, "oharddup", "yes");
         set_opt_checked(mpv_set_option_string, ctx, "ao", "null");
         set_opt_checked(mpv_set_option_string, ctx, "vo", "null");
         set_opt_checked(mpv_set_option_string, ctx, "hwdec", "no");
