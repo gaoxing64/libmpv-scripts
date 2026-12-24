@@ -65,7 +65,9 @@ jobs:
           LIBMPV_PROFILE: audio
           ABIS: arm64-v8a
           STRICT_SOURCES: "1"
-        run: ./scripts/build_libmpv_android.sh
+        run: |
+          unset ANDROID_NDK_ROOT ANDROID_NDK_HOME ANDROID_NDK
+          ./scripts/build_libmpv_android.sh
       - name: Record Audio digest
         run: |
           sha256sum builds/release/libmpv_android-arm64-v8a.so | tee builds/release/SHA256SUMS
@@ -110,7 +112,9 @@ jobs:
           VIDEO_ENABLE_X264: "1"
           VIDEO_VARIANT: video
           ABIS: ${{ env.TARGET_ABIS }}
-        run: ./scripts/build_libmpv_android.sh
+        run: |
+          unset ANDROID_NDK_ROOT ANDROID_NDK_HOME ANDROID_NDK
+          ./scripts/build_libmpv_android.sh
       - name: Locate NDK r30
         run: |
           for c in "$PWD/builds/work/Android/ndk/android-ndk-r30" \
@@ -190,7 +194,9 @@ jobs:
           VIDEO_ENABLE_X264: "0"
           VIDEO_VARIANT: video-nox264
           ABIS: arm64-v8a
-        run: ./scripts/build_libmpv_android.sh
+        run: |
+          unset ANDROID_NDK_ROOT ANDROID_NDK_HOME ANDROID_NDK
+          ./scripts/build_libmpv_android.sh
       - name: Locate NDK r30
         run: |
           for c in "$PWD/builds/work/Android/ndk/android-ndk-r30" \
