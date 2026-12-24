@@ -141,7 +141,7 @@ jobs:
             mpv-build-linux bash -c '
               set -euo pipefail
               bash .github/ci/apt_install.sh --no-install-recommends \
-                zip libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev libxpresent-dev \
+                zip libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev \
                 libva-dev libdrm-dev libgl1-mesa-dev libegl1-mesa-dev
               bash scripts/build_libmpv_linux.sh --arch=${{ matrix.arch }}
               chmod -R a+rwX builds/release-${{ matrix.variant }}-linux
@@ -155,7 +155,7 @@ jobs:
           set -euo pipefail
           bash .github/ci/apt_install.sh --no-install-recommends \
             ffmpeg gcc libc6-dev libva2 libva-drm2 libva-x11-2 libdrm2 libx11-6 \
-            libasound2t64 libpulse0 libxss1 libxext6 libxpresent1 libxrandr2 libegl1
+            libasound2t64 libpulse0 libxss1 libxext6 libxrandr2 libegl1
           gcc -O2 tools/t11_harness.c -o /tmp/t11_harness -ldl
           SO="$(readlink -f builds/release-${{ matrix.variant }}-linux/libmpv_${{ matrix.variant }}_linux-x86_64.so)"
           # Synthetic test media (HEVC+Opus MKV and H.264+AAC FLV)

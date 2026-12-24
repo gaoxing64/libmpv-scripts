@@ -26,6 +26,8 @@ LUA_VERSION="${LUA_VERSION:-5.2.4}"
 DAV1D_COMMIT="${DAV1D_COMMIT:-676a864a11af2c0522e1f992e770589543894686}"
 X264_COMMIT="${X264_COMMIT:-023112c6f2f575c72e9f26274d183b70996fb542}"
 LIBUNIBREAK_VERSION="8.0.1"
+LIBXPRESENT_VERSION="1.0.2"
+LIBXPRESENT_SHA256="4e5b21b4812206a4b223013606ae31170502c1043038777a1ef8f70c09d37602"
 if [[ "$VIDEO_ENABLE_X264" == "1" ]]; then
   VIDEO_LICENSE="GPL-3.0-or-later"
 else
@@ -311,6 +313,21 @@ if [[ ! -f "$PREFIX/lib/libavcodec.a" ]]; then
   popd >/dev/null; ok "ffmpeg $FFMPEG_VERSION linux video ($ARCH) ✓"
 fi
 
+# ── Static libXpresent (avoids DT_NEEDED libXpresent.so.1 missing on Ubuntu/Flatpak) ─
+if [[ "$VIDEO_ENABLE_X264" == "1" && ! -f "$PREFIX/lib/libXpresent.a" ]]; then
+  XP_SRC="$SRC/libXpresent-${LIBXPRESENT_VERSION}.tar.xz"
+  curl -fsSL --retry 3 -o "$XP_SRC" "https://xorg.freedesktop.org/archive/individual/lib/libXpresent-${LIBXPRESENT_VERSION}.tar.xz"
+  [[ "$(sha256_of "$XP_SRC")" == "$LIBXPRESENT_SHA256" ]] || die "libXpresent SHA-256 mismatch"
+  rm -rf "$SRC/libXpresent-${LIBXPRESENT_VERSION}"
+  XP_DIR="$(extract "$XP_SRC" "$SRC")"
+  pushd "$XP_DIR" >/dev/null
+  ./configure $CROSS_AUTOTOOLS_HOST --prefix="$PREFIX" --enable-static --disable-shared --with-pic
+  make -j"$JOBS" install
+  popd >/dev/null
+  [[ -f "$PREFIX/lib/libXpresent.a" && ! -e "$PREFIX/lib/libXpresent.so" ]] || die "Expected static-only libXpresent.a"
+  ok "libXpresent $LIBXPRESENT_VERSION (static) ✓"
+fi
+
 # ── mpv 0.42.0 ───────────────────────────────────────────────────────────────
 MPV_SRC="$SRC/mpv-$MPV_VERSION"
 download "https://github.com/mpv-player/mpv/archive/refs/tags/v${MPV_VERSION}.tar.gz" "$MPV_SRC.tar.gz"
@@ -358,6 +375,10 @@ cp -f "$SO_FOUND" "$STAGE/lib/libmpv.so.2"
 assert_soname "$STAGE/lib/libmpv.so.2"
 assert_no_relr "$STAGE/lib/libmpv.so.2"
 assert_glibc_floor "$STAGE/lib/libmpv.so.2" "$LINUX_GLIBC_FLOOR"
+readelf -d "$STAGE/lib/libmpv.so.2" | grep -E 'NEEDED|SONAME' || true
+if readelf -d "$STAGE/lib/libmpv.so.2" | grep -q 'libXpresent'; then
+  die "Audit failed: libmpv.so.2 must not dynamically depend on libXpresent"
+fi
 cp -f "$PREFIX/include/mpv/"*.h "$STAGE/hdr/mpv/"
 
 cp -f "$STAGE/lib/libmpv.so.2" "$RELEASE_DIR/libmpv_${VIDEO_VARIANT}_linux-${ARCH}.so"
@@ -395,7 +416,10 @@ LIC_ARGS=(
   --component "libass|${LIBASS_VERSION}|ISC|libass-*"
 )
 if [[ "$VIDEO_ENABLE_X264" == "1" ]]; then
-  LIC_ARGS+=(--component "x264|${X264_COMMIT}|GPL-2.0-or-later|x264|COPYING")
+  LIC_ARGS+=(
+    --component "x264|${X264_COMMIT}|GPL-2.0-or-later|x264|COPYING"
+    --component "libxpresent|${LIBXPRESENT_VERSION}|MIT AND HPND-sell-variant|libXpresent-*|COPYING"
+  )
 else
   LIC_ARGS+=(--no-x264-check)
 fi
