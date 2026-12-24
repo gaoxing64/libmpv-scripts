@@ -9,6 +9,7 @@ import zipfile
 
 LICENSE_CANDIDATES = (
     "LICENSE", "LICENSE.txt", "LICENSE.TXT", "LICENSE.md", "LICENSE.GPL", "LICENSE.LGPL",
+    "LICENCE", "LICENCE.txt", "LICENCE.TXT",
     "COPYING", "COPYING.txt", "COPYING.GPLv3", "COPYING.LGPLv3", "COPYING.LIB", "COPYING.LESSER",
     "Copyright", "COPYRIGHT", "NOTICE", "NOTICE.txt",
 )
@@ -37,7 +38,7 @@ def read_license_files(tree: pathlib.Path, explicit: list[str] | None = None) ->
             found.append((name, fp.read_bytes().decode("utf-8", errors="replace")))
     if not found:
         for fp in sorted(tree.iterdir()):
-            if fp.is_file() and any(k in fp.name.upper() for k in ("LICENSE", "COPYING", "COPYRIGHT")):
+            if fp.is_file() and any(k in fp.name.upper() for k in ("LICEN", "COPYING", "COPYRIGHT")):
                 found.append((fp.name, fp.read_bytes().decode("utf-8", errors="replace")))
     return found
 
