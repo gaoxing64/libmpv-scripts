@@ -5,10 +5,10 @@ on:
     branches: [feat/video-android-pilot]
   workflow_dispatch:
     inputs:
-      abis:
-        description: "Space-separated Android ABIs to build (e.g. 'arm64-v8a' or 'arm64-v8a armeabi-v7a x86_64 x86')"
+      abis_json:
+        description: "JSON array of Android ABIs to build"
         required: false
-        default: "arm64-v8a"
+        default: '["arm64-v8a","armeabi-v7a","x86_64","x86"]'
         type: string
       run_negative_control:
         description: "Also build video-nox264 negative control for arm64-v8a (T11 step 5)"
@@ -46,8 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install build dependencies and Meson >= 1.11
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          bash .github/ci/apt_install.sh --no-install-recommends \
             cmake ninja-build nasm gperf perl autoconf automake libtool \
             gettext autopoint patchelf pkg-config python3 python3-venv \
             unzip zip curl git patch xz-utils bzip2 file binutils
@@ -82,18 +81,19 @@ jobs:
             builds/release/licenses_android-arm64-v8a/
 
   build-video:
-    name: Build Video Android (${{ inputs.abis || 'arm64-v8a' }})
+    name: Build Video Android (${{ matrix.abi }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     needs: manifest-unit-tests
-    env:
-      TARGET_ABIS: ${{ inputs.abis || 'arm64-v8a' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: ${{ fromJSON(inputs.abis_json || '["arm64-v8a","armeabi-v7a","x86_64","x86"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies and Meson >= 1.11
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          bash .github/ci/apt_install.sh --no-install-recommends \
             cmake ninja-build nasm gperf perl autoconf automake libtool \
             gettext autopoint patchelf pkg-config python3 python3-venv \
             unzip zip curl git patch xz-utils bzip2 file binutils
@@ -106,12 +106,12 @@ jobs:
         with:
           path: builds/work/Android/ndk
           key: android-ndk-r30-linux-30.0.16248370
-      - name: Build Video candidate JAR(s)
+      - name: Build Video candidate JAR (${{ matrix.abi }})
         env:
           LIBMPV_PROFILE: video
           VIDEO_ENABLE_X264: "1"
           VIDEO_VARIANT: video
-          ABIS: ${{ env.TARGET_ABIS }}
+          ABIS: ${{ matrix.abi }}
         run: |
           unset ANDROID_NDK_ROOT ANDROID_NDK_HOME ANDROID_NDK
           ./scripts/build_libmpv_android.sh
@@ -127,24 +127,57 @@ jobs:
           done
           echo "ERROR: NDK r30 not found" >&2
           exit 1
-      - name: Verify T02 positive and negative checks (arm64-v8a)
+      - name: Verify Video JAR (${{ matrix.abi }})
+        env:
+          ABI: ${{ matrix.abi }}
         run: |
-          if [[ " ${TARGET_ABIS} " == *" arm64-v8a "* ]]; then
-            ./scripts/verify/video_android.sh \
-              builds/release-video/default-arm64-v8a.jar \
-              builds/release-video/build_video_android-arm64-v8a.json
-            ./scripts/verify/video_android.sh --test-negatives \
-              builds/release-video/default-arm64-v8a.jar \
-              builds/release-video/build_video_android-arm64-v8a.json
+          JAR="builds/release-video/default-${ABI}.jar"
+          REC="builds/release-video/build_video_android-${ABI}.json"
+          if [[ "$ABI" == "arm64-v8a" ]]; then
+            ./scripts/verify/video_android.sh "$JAR" "$REC"
+            ./scripts/verify/video_android.sh --test-negatives "$JAR" "$REC"
+          else
+            set -euo pipefail
+            TC="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+            TMP="$(mktemp -d)"
+            trap 'rm -rf "$TMP"' EXIT
+            ENTRIES="$(unzip -Z1 "$JAR" | sort | tr '\n' ' ')"
+            WANT="lib/${ABI}/libmediakitandroidhelper.so lib/${ABI}/libmpv.so "
+            [[ "$ENTRIES" == "$WANT" ]] || { echo "FAIL: layout [$ENTRIES] != [$WANT]" >&2; exit 1; }
+            unzip -qo "$JAR" -d "$TMP"
+            MPV="$TMP/lib/${ABI}/libmpv.so"
+            HELPER="$TMP/lib/${ABI}/libmediakitandroidhelper.so"
+            SONAME="$(LC_ALL=C "$TC/llvm-readelf" -dW "$MPV" | sed -n 's/.*(SONAME).*\[\(.*\)\].*/\1/p')"
+            [[ "$SONAME" == "libmpv.so" ]] || { echo "FAIL: SONAME=$SONAME" >&2; exit 1; }
+            if LC_ALL=C "$TC/llvm-readelf" -dW "$MPV" | grep -qE '^ *0x0*(24|6fffe000) '; then
+              echo "FAIL: DT_RELR present in $MPV" >&2; exit 1
+            fi
+            for a in $(LC_ALL=C "$TC/llvm-readelf" -lW "$MPV" | awk '$1=="LOAD"{print $NF}'); do
+              (( a >= 16384 )) || { echo "FAIL: LOAD align $a < 16384" >&2; exit 1; }
+            done
+            SYMS="$("$TC/llvm-nm" -D --defined-only "$MPV" | awk '$2=="T"{print $3}')"
+            for s in mpv_lavc_set_java_vm JNI_OnLoad mpv_create; do
+              grep -qx "$s" <<<"$SYMS" || { echo "FAIL: missing export $s" >&2; exit 1; }
+            done
+            LEAKS="$(grep -vE '^(mpv_|JNI_OnLoad$)' <<<"$SYMS" || true)"
+            [[ -z "$LEAKS" ]] || { echo "FAIL: leaked exports: $LEAKS" >&2; exit 1; }
+            HSYMS="$("$TC/llvm-nm" -D --defined-only "$HELPER" | awk '$2=="T"{print $3}')"
+            for s in MediaKitAndroidHelperGetJavaVM MediaKitAndroidHelperGetFilesDir MediaKitAndroidHelperIsEmulator MediaKitAndroidHelperGetAPILevel; do
+              grep -qx "$s" <<<"$HSYMS" || { echo "FAIL: helper missing $s" >&2; exit 1; }
+            done
+            STRS="$(strings -a "$MPV")"
+            for mk in display-stats-toggle display-page-1-toggle loudnorm dynaudnorm h264 hevc dav1d mediacodec libx264; do
+              grep -qF "$mk" <<<"$STRS" || { echo "FAIL: marker missing $mk" >&2; exit 1; }
+            done
+            echo "[PASS] Multi-ABI ELF/JAR verification passed for $ABI"
           fi
       - name: Compile standalone T11 harness (arm64-v8a)
+        if: ${{ matrix.abi == 'arm64-v8a' }}
         run: |
-          if [[ " ${TARGET_ABIS} " == *" arm64-v8a "* ]]; then
-            mkdir -p builds/release-video/tools
-            "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
-              -O2 -fPIE -pie -Wl,-z,max-page-size=16384 \
-              tools/t11_harness.c -ldl -o builds/release-video/tools/t11_harness
-          fi
+          mkdir -p builds/release-video/tools
+          "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
+            -O2 -fPIE -pie -Wl,-z,max-page-size=16384 \
+            tools/t11_harness.c -ldl -o builds/release-video/tools/t11_harness
       - name: Write SHA256SUMS and license zip
         run: |
           cd builds/release-video
@@ -154,7 +187,7 @@ jobs:
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: video-android-candidate
+          name: video-android-${{ matrix.abi }}
           path: |
             builds/release-video/default-*.jar
             builds/release-video/libmpv_*.so
@@ -174,8 +207,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install build dependencies and Meson >= 1.11
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          bash .github/ci/apt_install.sh --no-install-recommends \
             cmake ninja-build nasm gperf perl autoconf automake libtool \
             gettext autopoint patchelf pkg-config python3 python3-venv \
             unzip zip curl git patch xz-utils bzip2 file binutils
