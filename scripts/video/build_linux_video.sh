@@ -234,6 +234,20 @@ if [[ ! -f "$PREFIX/lib/libplacebo.a" ]]; then
   ninja -C "$b" -j"$JOBS" install; ok "libplacebo ✓"
 fi
 
+# ── Modern nasm (>= 2.15) on x86_64 Ubuntu 20.04 for FFmpeg 9.0.3 vp8dsp.asm ─
+if [[ "$ARCH" == "x86_64" && ! -x "$PREFIX/bin/nasm" ]]; then
+  NASM_VER="2.16.03"
+  NASM_SRC="$SRC/nasm-${NASM_VER}.tar.xz"
+  curl -fsSL --retry 3 -o "$NASM_SRC" "https://www.nasm.us/pub/nasm/releasebuilds/${NASM_VER}/nasm-${NASM_VER}.tar.xz"
+  rm -rf "$SRC/nasm-${NASM_VER}"; tar -xf "$NASM_SRC" -C "$SRC"
+  pushd "$SRC/nasm-${NASM_VER}" >/dev/null
+  ./configure --prefix="$PREFIX"
+  make -j"$JOBS" install
+  popd >/dev/null
+  export PATH="$PREFIX/bin:$PATH"
+  ok "nasm $NASM_VER ✓ ($("$PREFIX/bin/nasm" -v))"
+fi
+
 # ── FFmpeg 9.0.3 ─────────────────────────────────────────────────────────────
 if [[ ! -f "$PREFIX/lib/libavcodec.a" ]]; then
   FF="$SRC/ffmpeg-$FFMPEG_VERSION.tar.gz"

@@ -99,7 +99,7 @@ jobs:
             -v "$PWD:/scripts" -w /scripts \
             mpv-build-linux bash -c '
               bash .github/ci/apt_install.sh --no-install-recommends \
-                zip libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev \
+                zip libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxss-dev libxv-dev libxpresent-dev \
                 libva-dev libdrm-dev libgl1-mesa-dev libegl1-mesa-dev
               bash scripts/build_libmpv_linux.sh --arch=${{ matrix.arch }}
             '

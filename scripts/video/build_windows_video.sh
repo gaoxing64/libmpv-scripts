@@ -294,7 +294,46 @@ if [[ -f "$crypto_pc" ]] && ! grep -qE '^Libs:.*-lws2_32' "$crypto_pc"; then
 fi
 CFLAGS="$CFLAGS_COMMON" cross_build_libxml2
 
-# ── libplacebo (D3D11 disabled if cross headers fail? Keep opengl+d3d11) ────
+# ── SPIRV-Cross (required by libplacebo D3D11 backend) ──────────────────────
+if [[ ! -f "$DIST/lib/pkgconfig/spirv-cross-c-shared.pc" ]]; then
+  SC_DIR="$SRC/spirv-cross"
+  rm -rf "$SC_DIR"
+  git clone --depth=1 --branch vulkan-sdk-1.4.309.0 https://github.com/KhronosGroup/SPIRV-Cross.git "$SC_DIR"
+  SC_BUILD="$BUILD_DIR/build-spirv-cross"; rm -rf "$SC_BUILD"; mkdir -p "$SC_BUILD"
+  cmake -S "$SC_DIR" -B "$SC_BUILD" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$CROSS_CMAKE_FILE" \
+    -DCMAKE_INSTALL_PREFIX="$DIST" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSPIRV_CROSS_STATIC=ON \
+    -DSPIRV_CROSS_SHARED=OFF \
+    -DSPIRV_CROSS_ENABLE_C_API=ON \
+    -DSPIRV_CROSS_ENABLE_HLSL=ON \
+    -DSPIRV_CROSS_ENABLE_GLSL=OFF \
+    -DSPIRV_CROSS_ENABLE_MSL=OFF \
+    -DSPIRV_CROSS_ENABLE_CPP=OFF \
+    -DSPIRV_CROSS_ENABLE_REFLECT=OFF \
+    -DSPIRV_CROSS_ENABLE_UTIL=OFF \
+    -DSPIRV_CROSS_CLI=OFF \
+    -DSPIRV_CROSS_ENABLE_TESTS=OFF \
+    -DCMAKE_C_FLAGS="$CFLAGS_COMMON" \
+    -DCMAKE_CXX_FLAGS="$CXXFLAGS_COMMON"
+  ninja -C "$SC_BUILD" -j"$JOBS" install
+  # Expose static SPIRV-Cross C API under the pkg-config name libplacebo checks
+  cat > "$DIST/lib/pkgconfig/spirv-cross-c-shared.pc" <<EOF
+prefix=$DIST
+libdir=\${prefix}/lib
+includedir=\${prefix}/include/spirv_cross
+
+Name: spirv-cross-c-shared
+Description: SPIRV-Cross C API (static)
+Version: 0.65.0
+Libs: -L\${libdir} -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-core -lstdc++
+Cflags: -I\${includedir} -DSPIRV_CROSS_C_API_STATIC
+EOF
+  ok "spirv-cross (static) ✓"
+fi
+
+# ── libplacebo (OpenGL + D3D11) ──────────────────────────────────────────────
 if [[ ! -f "$DIST/lib/libplacebo.a" ]]; then
   LP_DIR="$SRC/libplacebo-git"
   download_git "https://code.videolan.org/videolan/libplacebo.git" "$LP_DIR" "v$LIBPLACEBO_VERSION"
@@ -392,7 +431,7 @@ DEF_FILE="$LIBMPV_SCRIPTS_ROOT/patches/video/mpv_windows_video.def"
 EXPORT_HYGIENE="-Wl,--exclude-all-symbols $EXTRA_EXCLUDE_LIBS -Wl,--gc-sections $DEF_FILE"
 _x264_lib=""
 [[ "$VIDEO_ENABLE_X264" == "1" ]] && _x264_lib="-lx264 "
-WIN_USR_LIBS="-Wl,--start-group -lass -lfontconfig -lharfbuzz -lfribidi -lfreetype -lpng16 -lexpat -liconv -llua -ldav1d ${_x264_lib}-lplacebo -lxml2 -lz -lbz2 -llzma -lssl -lcrypto -Wl,--end-group"
+WIN_USR_LIBS="-Wl,--start-group -lass -lfontconfig -lharfbuzz -lfribidi -lfreetype -lpng16 -lexpat -liconv -llua -ldav1d ${_x264_lib}-lplacebo -lspirv-cross-c -lspirv-cross-hlsl -lspirv-cross-core -lxml2 -lz -lbz2 -llzma -lssl -lcrypto -Wl,--end-group"
 WIN_SYS_LIBS="-lwinpthread -lws2_32 -lcrypt32 -lavrt -ldwmapi -luxtheme -lgdi32 -limm32 -lntdll -lole32 -luser32 -lwinmm -lshlwapi -lshell32 -lsetupapi -lcfgmgr32 -lversion -lshcore -lpathcch -luuid -ld3d11 -ldxgi -lopengl32"
 C_LINK_ARGS="-static -L$DIST/lib -L${WIN_SYSROOT_LIB} $STATIC_RUNTIME_LDFLAGS $EXPORT_HYGIENE $WIN_USR_LIBS -lstdc++ $WIN_SYS_LIBS"
 CPP_LINK_ARGS="-static -L$DIST/lib -L${WIN_SYSROOT_LIB} $STATIC_RUNTIME_LDFLAGS_CXX $EXPORT_HYGIENE $WIN_USR_LIBS $WIN_SYS_LIBS"
