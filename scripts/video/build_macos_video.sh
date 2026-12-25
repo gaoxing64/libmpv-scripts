@@ -136,7 +136,7 @@ build_arch() {
     cmake -S "$d" -B "$b" -GNinja \
       -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MIN" \
       -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-      -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_BZIP2=OFF \
+      -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_HVF=ON -DFT_DISABLE_BZIP2=OFF \
       -DFT_REQUIRE_ZLIB=ON -DFT_REQUIRE_PNG=ON -DZLIB_ROOT="$PREFIX" -DPNG_ROOT="$PREFIX"
     ninja -C "$b" -j"$JOBS" install; ok "freetype r1 ($ARCH) ✓"
   fi
@@ -155,7 +155,7 @@ build_arch() {
     local d; d="$(extract "$s" "$BUILD_DIR/src")"
     local b="$BUILD_DIR/build/harfbuzz"; rm -rf "$b"; mkdir -p "$b"
     apple_meson_setup "$b" "$d" --prefix="$PREFIX" --buildtype=release --default-library=static \
-      -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dicu=disabled -Dtests=disabled -Ddocs=disabled "$mfile"
+      -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dicu=disabled -Dgpu=disabled -Dutilities=disabled -Dtests=disabled -Ddocs=disabled "$mfile"
     ninja -C "$b" -j"$JOBS" install; ok "harfbuzz ($ARCH) ✓"
   fi
   if [[ ! -f "$PREFIX/.ft_r2" ]]; then
@@ -164,7 +164,7 @@ build_arch() {
     cmake -S "$d" -B "$b" -GNinja \
       -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MIN" \
       -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-      -DFT_DISABLE_HARFBUZZ=OFF -DFT_DISABLE_BROTLI=ON -DFT_REQUIRE_HARFBUZZ=ON \
+      -DFT_DISABLE_HARFBUZZ=OFF -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_HVF=ON -DFT_REQUIRE_HARFBUZZ=ON \
       -DFT_REQUIRE_ZLIB=ON -DFT_REQUIRE_PNG=ON -DZLIB_ROOT="$PREFIX" -DPNG_ROOT="$PREFIX" \
       -DHarfBuzz_DIR="$PREFIX/lib/cmake/harfbuzz"
     ninja -C "$b" -j"$JOBS" install; touch "$PREFIX/.ft_r2"; ok "freetype r2 ($ARCH) ✓"

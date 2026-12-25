@@ -165,7 +165,7 @@ EOF
     local s="$BUILD_DIR/src/freetype-$FREETYPE_VERSION.tar.xz"
     download "https://downloads.sourceforge.net/freetype/freetype-${FREETYPE_VERSION}.tar.xz" "$s"
     local d; d="$(extract "$s" "$BUILD_DIR/src")"
-    cmake_static "$d" -DFT_DISABLE_HARFBUZZ=ON -DFT_REQUIRE_ZLIB=ON -DFT_REQUIRE_PNG=ON \
+    cmake_static "$d" -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_HVF=ON -DFT_REQUIRE_ZLIB=ON -DFT_REQUIRE_PNG=ON \
       -DZLIB_LIBRARY="$prefix/lib/libz.a" -DZLIB_INCLUDE_DIR="$prefix/include" \
       -DPNG_LIBRARY="$prefix/lib/libpng.a" -DPNG_PNG_INCLUDE_DIR="$prefix/include" \
       -DCMAKE_POLICY_DEFAULT_CMP0074=NEW
@@ -186,7 +186,7 @@ EOF
     local d; d="$(extract "$s" "$BUILD_DIR/src")"
     local b="$BUILD_DIR/build/harfbuzz-${sdk}-${arch}"; rm -rf "$b"; mkdir -p "$b"
     apple_meson_setup "$b" "$d" --prefix="$prefix" --buildtype=release --default-library=static \
-      -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dicu=disabled -Dtests=disabled -Ddocs=disabled "${machine[@]}"
+      -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dicu=disabled -Dgpu=disabled -Dutilities=disabled -Dtests=disabled -Ddocs=disabled "${machine[@]}"
     ninja -C "$b" -j"$JOBS" install
     mkdir -p "$prefix/lib/cmake/harfbuzz"
     cat > "$prefix/lib/cmake/harfbuzz/harfbuzz-config-version.cmake" <<EOF
@@ -204,7 +204,7 @@ EOF
   fi
   if [[ ! -f "$prefix/.ft_r2_${sdk}_${arch}" ]]; then
     local d="$BUILD_DIR/src/freetype-$FREETYPE_VERSION"
-    cmake_static "$d" -DFT_DISABLE_HARFBUZZ=OFF -DFT_REQUIRE_HARFBUZZ=ON \
+    cmake_static "$d" -DFT_DISABLE_HARFBUZZ=OFF -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_HVF=ON -DFT_REQUIRE_HARFBUZZ=ON \
       -DFT_REQUIRE_ZLIB=ON -DFT_REQUIRE_PNG=ON \
       -DZLIB_LIBRARY="$prefix/lib/libz.a" -DZLIB_INCLUDE_DIR="$prefix/include" \
       -DPNG_LIBRARY="$prefix/lib/libpng.a" -DPNG_PNG_INCLUDE_DIR="$prefix/include" \
