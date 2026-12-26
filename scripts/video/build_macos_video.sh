@@ -346,6 +346,19 @@ stubs = (
 )
 assert marker in abt, "app_bridge.m HAVE_SWIFT end marker not found"
 ab.write_text(abt.replace(marker, stubs, 1))
+# Without HAVE_SWIFT, cocoa_set_mpv_handle() is a no-op; creating the strong
+# "mac" client in player/main.c leaves an uninitialized client forever, stalling
+# mp_clients_all_initialized() ("Waiting for scripts...") and mpv_terminate_destroy().
+pm = root / "player/main.c"
+pmt = pm.read_text()
+old_pm = (
+    "#if HAVE_COCOA\n"
+    '    mpv_handle *ctx = mp_new_client(mpctx->clients, "mac");\n'
+    "    cocoa_set_mpv_handle(ctx);\n"
+    "#endif"
+)
+assert old_pm in pmt, "HAVE_COCOA cocoa_set_mpv_handle block not found in player/main.c"
+pm.write_text(pmt.replace(old_pm, old_pm.replace("#if HAVE_COCOA", "#if HAVE_COCOA && HAVE_SWIFT", 1), 1))
 PY
 
   local gpl_flag="false"; [[ "$VIDEO_ENABLE_X264" == "1" ]] && gpl_flag="true"
