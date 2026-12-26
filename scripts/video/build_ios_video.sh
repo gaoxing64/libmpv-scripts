@@ -77,6 +77,8 @@ write_ios_cross() {
     apple_meson_options "$arch" "$mf" "$sysroot"
     echo
   } > "$file"
+  local build_cpu; build_cpu="$(uname -m)"
+  local build_family="aarch64"; [[ "$build_cpu" == "x86_64" ]] && build_family="x86_64"
   cat >> "$file" <<EOF
 [host_machine]
 system = 'ios'
@@ -86,8 +88,8 @@ endian = 'little'
 
 [build_machine]
 system = 'darwin'
-cpu_family = 'aarch64'
-cpu = 'arm64'
+cpu_family = '${build_family}'
+cpu = '${build_cpu}'
 endian = 'little'
 EOF
   echo "$file"

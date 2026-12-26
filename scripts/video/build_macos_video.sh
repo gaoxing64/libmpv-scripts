@@ -83,7 +83,7 @@ write_meson_machine() {
     local cpu_family="aarch64"
     [[ "$ARCH" == "x86_64" ]] && cpu_family="x86_64"
     cat >> "$file" <<EOF
-needs_exe_wrapper = false
+needs_exe_wrapper = true
 
 [host_machine]
 system = 'darwin'

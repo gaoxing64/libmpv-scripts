@@ -15,7 +15,7 @@ concurrency:
 jobs:
   macos-video:
     name: macOS Video (${{ matrix.variant }})
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -26,7 +26,7 @@ jobs:
             archs: "arm64 x86_64"
           - variant: video-nox264
             enable_x264: "0"
-            archs: "arm64"
+            archs: "x86_64"
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
@@ -39,12 +39,16 @@ jobs:
           SOURCE_COMMIT: ${{ github.sha }}
           ENABLE_LTO_DEPS: "0"
         run: bash scripts/video/build_macos_video.sh
-      - name: Runtime T11/T12 & negative-control test (macOS arm64)
+      - name: Runtime T11/T12 & negative-control test (macOS x86_64 host)
         run: |
           set -euo pipefail
           cc -O2 tools/t11_harness.c -o /tmp/t11_harness -ldl
           DYLIB="$(readlink -f builds/work/macOS-${{ matrix.variant }}/xcframework-stage/libmpv.xcframework/macos-*/libmpv.framework/libmpv)"
           lipo -info "$DYLIB"
+          if [[ "${{ matrix.enable_x264 }}" == "1" ]]; then
+            lipo -info "$DYLIB" | grep -q "arm64"
+            lipo -info "$DYLIB" | grep -q "x86_64"
+          fi
           ffmpeg -hide_banner -loglevel error -y \
             -f lavfi -i testsrc=size=640x360:rate=30:duration=4 \
             -f lavfi -i sine=frequency=440:sample_rate=48000:duration=4 \
@@ -96,7 +100,7 @@ jobs:
 
   ios-video:
     name: iOS Video (device arm64 + sim arm64)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
