@@ -329,6 +329,23 @@ ct = cb.read_text()
 old_cb = "#if HAVE_COCOA\n    &clipboard_backend_mac,\n#endif"
 assert old_cb in ct, "HAVE_COCOA clipboard_backend_mac guard not found"
 cb.write_text(ct.replace(old_cb, "#if HAVE_COCOA && HAVE_SWIFT\n    &clipboard_backend_mac,\n#endif", 1))
+ab = root / "osdep/mac/app_bridge.m"
+abt = ab.read_text()
+marker = "int cocoa_main(int argc, char *argv[])\n{\n    return [(Application *)[Application sharedApplication] main:argc :argv];\n}\n#endif"
+stubs = (
+    "int cocoa_main(int argc, char *argv[])\n{\n"
+    "    return [(Application *)[Application sharedApplication] main:argc :argv];\n}\n"
+    "#else\n"
+    "void cocoa_init_media_keys(void) {}\n"
+    "void cocoa_uninit_media_keys(void) {}\n"
+    "void cocoa_set_input_context(struct input_ctx *input_context) { (void)input_context; }\n"
+    "void cocoa_set_mpv_handle(struct mpv_handle *ctx) { (void)ctx; }\n"
+    "void cocoa_init_cocoa_cb(void) {}\n"
+    "int cocoa_main(int argc, char *argv[]) { (void)argc; (void)argv; return 0; }\n"
+    "#endif"
+)
+assert marker in abt, "app_bridge.m HAVE_SWIFT end marker not found"
+ab.write_text(abt.replace(marker, stubs, 1))
 PY
 
   local gpl_flag="false"; [[ "$VIDEO_ENABLE_X264" == "1" ]] && gpl_flag="true"

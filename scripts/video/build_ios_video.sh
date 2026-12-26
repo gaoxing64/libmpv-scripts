@@ -362,10 +362,20 @@ EOF
   python3 "$LIBMPV_SCRIPTS_ROOT/patches/mpv/shared/patch_strip_env.py" "$mdir"
 
   local gpl_flag="false"; [[ "$VIDEO_ENABLE_X264" == "1" ]] && gpl_flag="true"
+  # Link OpenGLES (EAGLContext in hwdec_ios_gl.m) and libc++ (libplacebo convert.cc) for mpv only.
+  local mpv_xfile="$BUILD_DIR/meson_cross_mpv_${sdk}_${arch}.ini"
+  python3 - "$xfile" "$mpv_xfile" <<'PY'
+from pathlib import Path
+import sys
+t = Path(sys.argv[1]).read_text()
+old = "c_link_args = ["
+assert old in t, "c_link_args not found in cross file"
+Path(sys.argv[2]).write_text(t.replace(old, "c_link_args = ['-framework', 'OpenGLES', '-lc++', ", 1))
+PY
   local bdir="$BUILD_DIR/build/mpv-${sdk}-${arch}"; rm -rf "$bdir"; mkdir -p "$bdir"
   apple_meson_setup "$bdir" "$mdir" \
     --prefix="$prefix" --buildtype=release --default-library=shared \
-    "${machine[@]}" \
+    --cross-file="$mpv_xfile" --native-file="$nfile" \
     -Db_lto=false -Doptimization=s -Dauto_features=disabled \
     -Dgpl="$gpl_flag" -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
     -Dswift-build=disabled -Dzlib=enabled -Diconv=enabled -Dlua=enabled \
