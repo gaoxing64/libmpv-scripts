@@ -175,7 +175,7 @@ build_arch() {
     local d; d="$(extract "$s" "$BUILD_DIR/src")"
     local b="$BUILD_DIR/build/fontconfig"; rm -rf "$b"; mkdir -p "$b"
     apple_meson_setup "$b" "$d" --prefix="$PREFIX" --buildtype=release --default-library=static \
-      -Dtests=disabled -Dtools=disabled -Ddoc=disabled "$mfile"
+      -Dtests=disabled -Dtools=disabled -Ddoc=disabled -Dnls=disabled "$mfile"
     ninja -C "$b" -j"$JOBS" install; ok "fontconfig ($ARCH) ✓"
   fi
   if [[ ! -f "$PREFIX/lib/libass.a" ]]; then

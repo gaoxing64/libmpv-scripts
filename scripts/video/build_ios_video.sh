@@ -221,7 +221,7 @@ EOF
     local d; d="$(extract "$s" "$BUILD_DIR/src")"
     local b="$BUILD_DIR/build/fontconfig-${sdk}-${arch}"; rm -rf "$b"; mkdir -p "$b"
     apple_meson_setup "$b" "$d" --prefix="$prefix" --buildtype=release --default-library=static \
-      -Dtests=disabled -Dtools=disabled -Ddoc=disabled "${machine[@]}"
+      -Dtests=disabled -Dtools=disabled -Ddoc=disabled -Dnls=disabled "${machine[@]}"
     ninja -C "$b" -j"$JOBS" install; ok "fontconfig ($sdk/$arch) ✓"
   fi
   if [[ ! -f "$prefix/lib/libass.a" ]]; then
@@ -369,7 +369,7 @@ EOF
     -Db_lto=false -Doptimization=s -Dauto_features=disabled \
     -Dgpl="$gpl_flag" -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
     -Dswift-build=disabled -Dzlib=enabled -Diconv=enabled -Dlua=enabled \
-    -Dgl=enabled -Dplain-gl=enabled -Dios-gl=enabled -Dvideotoolbox-gl=enabled \
+    -Dgl=enabled -Dplain-gl=enabled -Dios-gl=enabled -Dvideotoolbox-gl=disabled \
     -Davfoundation=enabled -Daudiounit=enabled
   assert_define "$bdir/config.h" "HAVE_GL" "1"
   assert_define "$bdir/config.h" "HAVE_IOS_GL" "1"
