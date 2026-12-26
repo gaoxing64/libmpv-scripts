@@ -59,6 +59,7 @@ jobs:
           ENABLE_LTO_DEPS: "0"
         run: bash scripts/video/build_macos_video.sh
       - name: Runtime T11/T12 & negative-control test (macOS x86_64 host)
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           cc -O2 tools/t11_harness.c -o /tmp/t11_harness -ldl
@@ -77,18 +78,22 @@ jobs:
             -f lavfi -i sine=frequency=440:sample_rate=48000:duration=4 \
             -c:v libx264 -pix_fmt yuv420p -preset ultrafast -c:a aac -b:a 96k -f flv /tmp/in_h264_aac.flv
           if [[ "${{ matrix.enable_x264 }}" == "1" ]]; then
-            /tmp/t11_harness "$DYLIB" transcode /tmp/in_hevc_opus.mkv /tmp/out_t11.mp4 libx264 aac | tee /tmp/t11_macos.log
+            set +e
+            T11_DEBUG=1 perl -e 'alarm 60; exec @ARGV' /tmp/t11_harness "$DYLIB" transcode /tmp/in_hevc_opus.mkv /tmp/out_t11.mp4 libx264 aac 2>&1 | tee /tmp/t11_macos.log
+            RC=${PIPESTATUS[0]}
+            set -e
+            test "$RC" -eq 0
             grep -q "LOADED_LIB=" /tmp/t11_macos.log
             ffmpeg -v error -i /tmp/out_t11.mp4 -f null -
-            /tmp/t11_harness "$DYLIB" record /tmp/in_h264_aac.flv /tmp/out_t12.mkv | tee /tmp/t12_macos.log
+            perl -e 'alarm 60; exec @ARGV' /tmp/t11_harness "$DYLIB" record /tmp/in_h264_aac.flv /tmp/out_t12.mkv 2>&1 | tee /tmp/t12_macos.log
             ffmpeg -v error -i /tmp/out_t12.mkv -f null -
           else
             set +e
-            /tmp/t11_harness "$DYLIB" transcode /tmp/in_hevc_opus.mkv /tmp/out_nox264.mp4 libx264 aac > /tmp/t11_nox264.log 2>&1
+            T11_DEBUG=1 perl -e 'alarm 60; exec @ARGV' /tmp/t11_harness "$DYLIB" transcode /tmp/in_hevc_opus.mkv /tmp/out_nox264.mp4 libx264 aac > /tmp/t11_nox264.log 2>&1
             RC=$?
             set -e
             cat /tmp/t11_nox264.log
-            test "$RC" -ne 0
+            test "$RC" -ne 0 && test "$RC" -ne 142
             grep -qi "libx264" /tmp/t11_nox264.log
           fi
       - name: Audit & checksums

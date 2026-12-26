@@ -111,7 +111,7 @@ static int run_transcode(const char *input, const char *output, const char *ovc,
     mpv_handle *ctx = p_mpv_create();
     if (!ctx) { fprintf(stderr, "mpv_create failed\n"); return 2; }
 
-    p_mpv_request_log_messages(ctx, "info");
+    p_mpv_request_log_messages(ctx, getenv("T11_DEBUG") ? "v" : "info");
     p_mpv_set_option_string(ctx, "config", "no");
     p_mpv_set_option_string(ctx, "load-scripts", "no");
     p_mpv_set_option_string(ctx, "terminal", "no");
@@ -124,10 +124,10 @@ static int run_transcode(const char *input, const char *output, const char *ovc,
     p_mpv_set_option_string(ctx, "oac", oac);
     p_mpv_set_option_string(ctx, "oacopts", "b=96k");
     p_mpv_set_option_string(ctx, "ofopts", "movflags=+faststart");
-    p_mpv_set_option_string(ctx, "oautofps", "yes");
-    p_mpv_set_option_string(ctx, "oharddup", "yes");
 
+    fprintf(stderr, "STEP: mpv_initialize\n");
     int rc = p_mpv_initialize(ctx);
+    fprintf(stderr, "STEP: mpv_initialize rc=%d\n", rc);
     if (rc < 0) {
         fprintf(stderr, "ERROR: mpv_initialize failed: %d (%s)\n", rc, p_mpv_error_string(rc));
         p_mpv_terminate_destroy(ctx);
@@ -156,7 +156,7 @@ static int run_transcode(const char *input, const char *output, const char *ovc,
         if (!ev) continue;
         if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
             mpv_event_log_message *m = ev->data;
-            if (m && (strcmp(m->level, "error") == 0 || strcmp(m->level, "fatal") == 0 ||
+            if (m && (getenv("T11_DEBUG") || strcmp(m->level, "error") == 0 || strcmp(m->level, "fatal") == 0 ||
                       strstr(m->prefix, "encode") || strstr(m->prefix, "lavc") || strstr(m->prefix, "cplayer"))) {
                 printf("[%s][%s] %s", m->level, m->prefix, m->text);
                 fflush(stdout);
@@ -181,14 +181,16 @@ static int run_transcode(const char *input, const char *output, const char *ovc,
             printf("SHUTDOWN\n");
             break;
         }
-        if (now_sec() - t0 > 180.0) {
-            fprintf(stderr, "ERROR: timeout after 180s\n");
+        if (now_sec() - t0 > 45.0) {
+            fprintf(stderr, "ERROR: timeout after 45s\n");
             encode_error = 1;
             break;
         }
     }
 
+    fprintf(stderr, "STEP: mpv_terminate_destroy\n");
     p_mpv_terminate_destroy(ctx);
+    fprintf(stderr, "STEP: mpv_terminate_destroy done\n");
     double elapsed = now_sec() - t0;
 
     struct rusage ru;
@@ -208,7 +210,7 @@ static int run_record(const char *input, const char *output) {
     unlink(output);
     mpv_handle *ctx = p_mpv_create();
     if (!ctx) return 2;
-    p_mpv_request_log_messages(ctx, "info");
+    p_mpv_request_log_messages(ctx, getenv("T11_DEBUG") ? "v" : "info");
     p_mpv_set_option_string(ctx, "config", "no");
     p_mpv_set_option_string(ctx, "load-scripts", "no");
     p_mpv_set_option_string(ctx, "vo", "null");
@@ -312,6 +314,8 @@ static int run_probe(const char *input) {
 }
 
 int main(int argc, char **argv) {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
     if (argc < 4) {
         fprintf(stderr, "Usage:\n"
                 "  %s <libmpv.so> transcode <input> <output.mp4> [ovc] [oac]\n"

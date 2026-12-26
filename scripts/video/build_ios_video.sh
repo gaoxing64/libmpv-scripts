@@ -363,14 +363,16 @@ EOF
 
   local gpl_flag="false"; [[ "$VIDEO_ENABLE_X264" == "1" ]] && gpl_flag="true"
   # Link OpenGLES (EAGLContext in hwdec_ios_gl.m) and libc++ (libplacebo convert.cc) for mpv only.
+  # Patch all four *_link_args entries because Meson selects objc_link_args when .m sources are present.
   local mpv_xfile="$BUILD_DIR/meson_cross_mpv_${sdk}_${arch}.ini"
   python3 - "$xfile" "$mpv_xfile" <<'PY'
 from pathlib import Path
-import sys
+import re, sys
 t = Path(sys.argv[1]).read_text()
-old = "c_link_args = ["
-assert old in t, "c_link_args not found in cross file"
-Path(sys.argv[2]).write_text(t.replace(old, "c_link_args = ['-framework', 'OpenGLES', '-lc++', ", 1))
+nt, n = re.subn(r"^((?:c|cpp|objc|objcpp)_link_args = \[)", r"\1'-framework', 'OpenGLES', '-lc++', ", t, flags=re.M)
+assert n == 4, f"Expected 4 *_link_args lines, patched {n}"
+Path(sys.argv[2]).write_text(nt)
+print(f"Patched {n} *_link_args lines in {sys.argv[2]}")
 PY
   local bdir="$BUILD_DIR/build/mpv-${sdk}-${arch}"; rm -rf "$bdir"; mkdir -p "$bdir"
   apple_meson_setup "$bdir" "$mdir" \
