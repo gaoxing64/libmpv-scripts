@@ -240,6 +240,8 @@ EOF
     [[ "$(sha256_of "$lua_src")" == "b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b" ]] || die "lua SHA-256 mismatch"
     rm -rf "$BUILD_DIR/src/lua-$LUA_VERSION"; tar -xf "$lua_src" -C "$BUILD_DIR/src"
     pushd "$BUILD_DIR/src/lua-$LUA_VERSION" >/dev/null
+    # iOS SDK marks system() unavailable; os.execute() is unsupported in sandboxed apps.
+    python3 -c 'from pathlib import Path; p=Path("src/loslib.c"); s=p.read_text(); assert "int stat = system(cmd);" in s; p.write_text(s.replace("int stat = system(cmd);", "int stat = -1;"))'
     make -C src CC="$CC_BIN" AR="ar rcu" RANLIB="ranlib" MYCFLAGS="-O2 $cf -DLUA_USE_POSIX" PLAT=generic liblua.a -j"$JOBS"
     install -m 644 src/liblua.a "$prefix/lib/"
     install -m 644 src/lua.h src/luaconf.h src/lualib.h src/lauxlib.h src/lua.hpp "$prefix/include/"

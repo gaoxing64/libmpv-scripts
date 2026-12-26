@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
+        timeout-minutes: 5
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -40,8 +41,9 @@ jobs:
           command -v automake >/dev/null || brew install automake
           python3 -m pip install --break-system-packages --upgrade "meson>=1.6.0"
           if ! command -v ffmpeg >/dev/null; then
-            curl -fsSL --retry 3 -o /tmp/ffmpeg.zip "https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip"
-            unzip -qo /tmp/ffmpeg.zip -d /tmp/ffmpeg_bin
+            curl -fsSL --max-time 60 --retry 3 -o /tmp/ffmpeg.gz "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-x64.gz"
+            mkdir -p /tmp/ffmpeg_bin
+            gunzip -c /tmp/ffmpeg.gz > /tmp/ffmpeg_bin/ffmpeg
             chmod +x /tmp/ffmpeg_bin/ffmpeg
             echo "/tmp/ffmpeg_bin" >> "$GITHUB_PATH"
           fi
