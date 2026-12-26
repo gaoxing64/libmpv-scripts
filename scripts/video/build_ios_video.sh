@@ -369,7 +369,7 @@ EOF
     -Db_lto=false -Doptimization=s -Dauto_features=disabled \
     -Dgpl="$gpl_flag" -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dtests=false \
     -Dswift-build=disabled -Dzlib=enabled -Diconv=enabled -Dlua=enabled \
-    -Dgl=enabled -Dios-gl=enabled -Dvideotoolbox-gl=enabled \
+    -Dgl=enabled -Dplain-gl=enabled -Dios-gl=enabled -Dvideotoolbox-gl=enabled \
     -Davfoundation=enabled -Daudiounit=enabled
   assert_define "$bdir/config.h" "HAVE_GL" "1"
   assert_define "$bdir/config.h" "HAVE_IOS_GL" "1"

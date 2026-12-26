@@ -313,6 +313,23 @@ EOF
     "$mdir" "$LIBMPV_SCRIPTS_ROOT/patches/video/mpv_darwin_video.exports" "$PREFIX"
   python3 "$LIBMPV_SCRIPTS_ROOT/patches/mpv/shared/patch_optional_deps.py" "$mdir/meson.build"
   python3 "$LIBMPV_SCRIPTS_ROOT/patches/mpv/shared/patch_strip_env.py" "$mdir"
+  # mpv 0.42.0 compiles player/clipboard/clipboard-mac.m under features['cocoa']
+  # even with -Dswift-build=disabled, where osdep/mac/swift.h is not generated.
+  python3 - "$mdir" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+mb = root / "meson.build"
+t = mb.read_text()
+old = "                     'player/clipboard/clipboard-mac.m')\n"
+assert old in t, "clipboard-mac.m entry not found in meson.build"
+mb.write_text(t.replace(old, "                     )\n", 1))
+cb = root / "player/clipboard/clipboard.c"
+ct = cb.read_text()
+old_cb = "#if HAVE_COCOA\n    &clipboard_backend_mac,\n#endif"
+assert old_cb in ct, "HAVE_COCOA clipboard_backend_mac guard not found"
+cb.write_text(ct.replace(old_cb, "#if HAVE_COCOA && HAVE_SWIFT\n    &clipboard_backend_mac,\n#endif", 1))
+PY
 
   local gpl_flag="false"; [[ "$VIDEO_ENABLE_X264" == "1" ]] && gpl_flag="true"
   local bdir="$BUILD_DIR/build/mpv-$ARCH"; rm -rf "$bdir"; mkdir -p "$bdir"
