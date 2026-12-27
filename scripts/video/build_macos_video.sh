@@ -406,7 +406,16 @@ assemble_xcframework() {
   apple_sign "$ver/libmpv"
   local first_arch="${ARCHS%% *}"
   cp -r "$BUILD_ROOT/$first_arch/prefix/include/mpv/"* "$ver/Headers/"
-  apple_write_modulemap "$ver/Modules/module.modulemap"
+  rm -f "$ver/Headers/render_d3d11.h"
+  cat > "$ver/Modules/module.modulemap" <<'EOF'
+framework module libmpv {
+  header "client.h"
+  header "render.h"
+  header "render_gl.h"
+  header "stream_cb.h"
+  export *
+}
+EOF
   apple_write_info_plist "$ver/Resources/Info.plist" LSMinimumSystemVersion "$MACOS_MIN"
   apple_write_privacy_manifest "$ver/Resources/PrivacyInfo.xcprivacy"
   ln -s A "$fw/Versions/Current"

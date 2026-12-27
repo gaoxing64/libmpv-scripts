@@ -64,6 +64,23 @@ jobs:
           set -euo pipefail
           cc -O2 tools/t11_harness.c -o /tmp/t11_harness -ldl
           DYLIB="$(readlink -f builds/work/macOS-${{ matrix.variant }}/xcframework-stage/libmpv.xcframework/macos-*/libmpv.framework/libmpv)"
+          cat > /tmp/check_libmpv.swift <<'EOF'
+          import libmpv
+          let _: mpv_format = MPV_FORMAT_INT64
+          let _ = MPV_RENDER_API_TYPE_OPENGL
+          let _ = MPV_RENDER_API_TYPE_SW
+          let _: mpv_opengl_fbo? = nil
+          let _: mpv_opengl_init_params? = nil
+          let _: mpv_node? = nil
+          let _: mpv_node_list? = nil
+          let _ = mpv_error_string(0)
+          let _ = mpv_render_context_render
+          EOF
+          swiftc -typecheck -target "$(uname -m)-apple-macos12.0" \
+            -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
+            -F "builds/work/macOS-${{ matrix.variant }}/xcframework-stage/libmpv.xcframework/macos-"* \
+            /tmp/check_libmpv.swift
+          echo "SWIFTC_MACOS_MODULE_OK"
           lipo -info "$DYLIB"
           if [[ "${{ matrix.enable_x264 }}" == "1" ]]; then
             lipo -info "$DYLIB" | grep -q "arm64"
@@ -149,6 +166,30 @@ jobs:
           SOURCE_COMMIT: ${{ github.sha }}
           ENABLE_LTO_DEPS: "0"
         run: bash scripts/video/build_ios_video.sh
+      - name: Swift module smoke check (iOS device & sim)
+        run: |
+          set -euo pipefail
+          cat > /tmp/check_libmpv.swift <<'EOF'
+          import libmpv
+          let _: mpv_format = MPV_FORMAT_INT64
+          let _ = MPV_RENDER_API_TYPE_OPENGL
+          let _ = MPV_RENDER_API_TYPE_SW
+          let _: mpv_opengl_fbo? = nil
+          let _: mpv_opengl_init_params? = nil
+          let _: mpv_node? = nil
+          let _: mpv_node_list? = nil
+          let _ = mpv_error_string(0)
+          let _ = mpv_render_context_render
+          EOF
+          swiftc -typecheck -target arm64-apple-ios15.0 \
+            -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -F "builds/work/iOS-video/xcframework-stage/libmpv.xcframework/ios-arm64" \
+            /tmp/check_libmpv.swift
+          swiftc -typecheck -target arm64-apple-ios15.0-simulator \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -F "builds/work/iOS-video/xcframework-stage/libmpv.xcframework/ios-arm64-simulator" \
+            /tmp/check_libmpv.swift
+          echo "SWIFTC_IOS_MODULE_OK"
       - name: Audit & checksums
         run: |
           set -euo pipefail

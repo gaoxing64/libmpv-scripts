@@ -406,7 +406,16 @@ assemble_xcframework() {
     local total_syms; total_syms="$(nm -gU "$fw/libmpv" 2>/dev/null | grep -c ' T ' || true)"
     (( total_syms <= 200 )) || die "Export-filter regression: $total_syms exported T symbols in $fw"
     cp -r "$headers/"* "$fw/Headers/"
-    apple_write_modulemap "$fw/Modules/module.modulemap"
+    rm -f "$fw/Headers/render_d3d11.h"
+    cat > "$fw/Modules/module.modulemap" <<'EOF'
+framework module libmpv {
+  header "client.h"
+  header "render.h"
+  header "render_gl.h"
+  header "stream_cb.h"
+  export *
+}
+EOF
     apple_write_info_plist "$fw/Info.plist" MinimumOSVersion "$IOS_MIN"
     apple_write_privacy_manifest "$fw/PrivacyInfo.xcprivacy"
   }
